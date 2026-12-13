@@ -1,27 +1,35 @@
 # R350 replacement controller: plan
 
-**Status:** plan agreed 2026-10-28. **Phase 0 done (2026-11-03):** `controller/probe.py` through an FTDI FT232R on the oven DE9 read all 16 cards and the VFD for 10 minutes with zero missed replies and zero bad frames (results under "Our own runs: Phase 0 and Phase 1" in `CLAUDE.md`). **Phase 1 mostly done (2026-11-03)** with `controller/phase1.py`: writes and the 6-byte ack confirmed, zone → heater map recorded, zone 1 confirmed as the heater-contactor enable and master cut-off, the 30-minute idle shutdown explained, conveyor run/stop confirmed. **Phase 1 done (2026-11-04):** 30-minute reliability run with all 12 zones heating to SV 100 through `ovenctl.py`: 12,131 replies, 0 missed, 0 bad frames. **Phases 2/3 started (2026-11-03):** `oven/devices.py`, `oven/supervisor.py` (safety rules 1, 2, 3 and 9 below) and the `ovenctl.py` CLI, first used on the oven 2026-11-04 (the reliability run). Rule 10 (conveyor runs while the oven is hot) written and passed on the oven 2026-11-04. **Platform decided 2026-11-24:** Raspberry Pi with a browser UI; the UI takes its look from the Testomatic projects (see "Controller platform" and "UI design").
+**Status:** plan agreed 2026-10-28. **Phase 0 done (2026-11-03):** `controller/probe.py` through an FTDI FT232R on the oven DE9 read all 16 cards and the VFD for 10 minutes with zero missed replies and zero bad frames (results under "Our own runs: Phase 0 and Phase 1" in `CLAUDE.md`). **Phase 1 mostly done (2026-11-03)** with `controller/phase1.py`: writes and the 6-byte ack confirmed, zone → heater map recorded, zone 1 confirmed as the heater-contactor enable and master cut-off, the 30-minute idle shutdown explained, conveyor run/stop confirmed. **Phase 1 done (2026-11-04):** 30-minute reliability run with all 12 zones heating to SV 100 through `ovenctl.py`: 12,131 replies, 0 missed, 0 bad frames. **Phases 2/3 started (2026-11-03):** `oven/devices.py`, `oven/supervisor.py` (safety rules 1, 2, 3 and 9 below) and the `ovenctl.py` CLI, first used on the oven 2026-11-04 (the reliability run). Rule 10 (conveyor runs while the oven is hot) written and passed on the oven 2026-11-04. **Platform decided 2026-11-24:** Raspberry Pi with a browser UI; the UI takes its look from the Testomatic projects (see "Controller platform" and "UI design"). **Architecture changed 2026-12-13:** the supervisor is a separate process (`opentorchd`) with a command line, the UI connects to it through a local socket, and a UI heartbeat stops an unattended run (safety rule 11). The UI is a Django app that works as a satellite of Register, like a Testomatic tester (see "UI design" and "Register integration").
 **Goal:** replace the vendor "TN Series Reflow Control Systems" software (see `vendor-software-issues.md` for why) with an in-house controller on a Raspberry Pi with a 10" touchscreen mounted at the oven.
 **Protocol reference:** `CLAUDE.md` (register map, frame formats, capture results).
 
 ## Architecture
 
+Decided 2026-12-13 (it replaces the single-process FastAPI design of 2026-10-28; see "Why the supervisor is a separate process").
+
 ```
-┌──────────────── Raspberry Pi ─────────────────┐
-│  Chromium (kiosk) on 10" touchscreen          │
-│        │  HTTP + WebSocket (localhost/LAN)    │
-│  ┌─────▼──────────────────────────────────┐   │
-│  │ Controller service (Python, systemd)   │   │
-│  │  • API: FastAPI (REST + live updates)  │   │
-│  │  • Supervisor: state machine, safety,  │   │
-│  │    profiles, logging (SQLite)          │   │
-│  │  • Devices: ZoneCard, SensorCard, VFD  │   │
-│  │  • Bus: owns the serial port, 2400 ↔   │   │
-│  │    9600 7N2 switching, CRC/LRC, quirks │   │
-│  └─────┬──────────────────────────────────┘   │
-└────────┼──────────────────────────────────────┘
+┌──────────────────────────── Raspberry Pi ──────────────────────────────┐
+│  Chromium kiosk (touchscreen) ─┐                                       │
+│  Browser on the LAN ───────────┼─ HTTP + SSE ─► opentorch-ui           │
+│                                │                (Django, ASGI, systemd)│
+│                                │                 • Register login      │
+│                                │                 • profile cache       │
+│                                │                 • run upload queue    │
+│  ovenctl (CLI) ───────┐        │                       │               │
+│                       ▼        ▼                       ▼               │
+│              /run/opentorch/supervisor.sock  (JSON lines)              │
+│                       │                                                │
+│              opentorchd (supervisor, systemd)                          │
+│               • supervisor: state machine, safety, heartbeat           │
+│               • devices: ZoneCard, SensorCard, Vfd                     │
+│               • bus: owns the serial port                              │
+│               • run logs (CSV) on local disk                           │
+└───────────────────────┼────────────────────────────────────────────────┘
    FTDI USB-RS232 ── oven DE9 ── HEXIN RS-232↔RS-485 (in chassis)
                                     └── RS-485 bus (12 zones, 4 sensors, VFD)
+
+   opentorch-ui ◄── HTTPS + X-API-Key ──► Register (profiles in, runs out)
 ```
 
 ### Layers
@@ -35,28 +43,48 @@
 3. **Supervisor:**
    - State machine: Idle → Heating → Running profile → Stopping → Fault.
    - Polling loop, safety rules (below), profiles/recipes (SV per zone + conveyor speed), and the stack light (AL2 on zone 1 = orange "heating").
-   - Logs every reading and command to SQLite.
-4. **API:** FastAPI. REST for commands and configuration, WebSocket for live readings. It runs in the same process as the supervisor, but a UI fault must never stop the supervisor.
-5. **UI:** browser pages served by the controller (see "UI design").
+   - Logs every reading and command to a CSV run log on local disk (SQLite later, if needed). The supervisor writes the log itself, so a run is recorded even when no UI is connected.
+   - Checks every profile it is given against its own limits (the 280 °C SV cap, `--no-belt` only up to SV 100). It does not rely on checks in the UI.
+   - Layers 1–3 run as one process, **`opentorchd`**, a systemd service. It is the only program that opens the serial port.
+4. **Supervisor socket:** a Unix domain socket (`/run/opentorch/supervisor.sock`, readable by the `opentorch` group only), one JSON object per line.
+   - Requests: `status`, `start {profile}`, `stop`, `belt {run|stop|hz}`, `heartbeat {client}`, `subscribe`. The profile goes in the `start` request as data (zone SVs, belt speed, name, source and version), so the supervisor does not need to know where it came from.
+   - `subscribe` sends an event for each poll round (PV, OUT and SV of every zone, the sensors, the VFD) and for each change of state, fault or log message.
+   - Any client can send `stop`, at any time. A stop is final (safety rule 1).
+   - **The CLI:** `ovenctl.py` becomes a client of the socket (`status`, `heat --profile …`, `stop`, `watch`), so the oven can be run and watched from a terminal with or without the UI. A **direct mode**, where the CLI opens the serial port itself, stays for bench work and the simulator. It is allowed only when `opentorchd` is not running, and a lock file on the port enforces this (safety rule 6).
+5. **UI:** `opentorch-ui`, a Django app in its own process and systemd service (see "UI design" and "Register integration").
    - Zone tiles (PV, SV, output %, state), start/stop, conveyor speed, profile selection, live chart, profile capture with the T1–T4 probes, fault display.
-   - Shown in Chromium kiosk mode on the touchscreen, and viewable from other PCs on the LAN.
+   - Shown in Chromium kiosk mode on the touchscreen, and viewable from other PCs on the LAN. The oven can also run headless, with the UI only in a browser on the LAN.
+   - It reaches the supervisor only through the socket. If the UI stops or crashes, the supervisor carries on. If no UI is open for a set time while the oven heats, the supervisor stops the run (safety rule 11).
+
+### Why the supervisor is a separate process
+
+Decided 2026-12-13.
+
+- **The UI can go away without any effect on the control loop.** In one process, this was only a rule ("a UI fault must never stop the supervisor"). In two processes, a UI crash, a memory leak, a bad dependency or a Django upgrade cannot touch the serial port or the safety logic. systemd restarts each service on its own.
+- **A command line on the real controller.** The CLI uses the same supervisor as the UI, so a run started from a terminal follows the same safety rules and makes the same log.
+- **The choice of UI framework is free.** The framework never touches the port, so it can be chosen for the Register integration (see "UI design").
+- The cost is a small socket protocol and two services to deploy. Both are small.
 
 ### Why a browser UI
 
 - **Safety separation:** a UI crash or hang does not stop the control loop and safety logic.
 - **Remote viewing:** the same page works on the touchscreen, a desktop or a phone.
 - **Charts:** live temperature charts are easier to do well in a browser.
-- A Qt/PySide app would tie the display to the control process and give no remote view.
+- **The Testomatic UI and its Register integration already exist as a web app** (see "UI design").
+- A Qt/PySide app would give no remote view.
 
 ### Stack
 
-- Python 3.11+, pyserial, FastAPI + uvicorn (WebSockets), Jinja2 templates, SQLite.
-- Front end: server-rendered pages styled with CoreUI 4.3.2 (Bootstrap 5), CoreUI Icons and Bootstrap Icons, Chart.js 4.4.0 for the live chart, and plain JavaScript (Alpine.js only if it helps). No build step. All files are kept in `web/static/`, not loaded from a CDN. Details in "UI design".
-- Deployment: a systemd service for the controller, and Chromium in kiosk mode for the touchscreen.
+Decided 2026-12-13 (replaces FastAPI + Jinja2 of 2026-11-24).
 
-## UI design (decided 2026-11-24)
+- **Supervisor (`opentorchd`):** Python 3.11+, pyserial and the standard library only (asyncio Unix socket server, JSON lines). No web framework.
+- **UI (`opentorch-ui`):** Django 5 under ASGI (uvicorn), Django templates, SQLite for the UI's own data (local users, `DeviceSettings`, the profile cache, the upload queue). Live updates to the browser by **Server-Sent Events** from an async Django view that relays the supervisor's `subscribe` stream. Channels is not needed.
+- **Front end:** server-rendered pages styled with CoreUI 4.3.2 (Bootstrap 5), CoreUI Icons and Bootstrap Icons, Chart.js 4.4.0 for the live chart, and plain JavaScript (Alpine.js only if it helps). No build step. All files are kept on the device, not loaded from a CDN. Details in "UI design".
+- **Deployment:** two systemd services (`opentorchd`, `opentorch-ui`), and Chromium in kiosk mode for the touchscreen.
 
-**Take the look from the SuperHouse Testomatic projects, not their framework.** `register` and `testomatic-ui` (in `~/Dropbox/src/Testomatic-projects`, each with its own `CLAUDE.md`) are Django apps with the same visual identity. OpenTorch uses FastAPI with the same front-end parts, so it looks like part of the same group.
+## UI design (decided 2026-11-24, framework changed 2026-12-13)
+
+**Take the look from the SuperHouse Testomatic projects, and since 2026-12-13 their framework and Register integration too.** `register` and `testomatic-ui` (in `~/Dropbox/src/Testomatic-projects`, each with its own `CLAUDE.md`) are Django apps with the same visual identity. OpenTorch's UI is a Django app built the same way as testomatic-ui, so it looks like part of the same group and connects to Register in the same way.
 
 ### What Testomatic uses (surveyed 2026-11-24)
 
@@ -65,7 +93,16 @@
 - **Live data:** none. Register's dashboard and Batches list poll every 30 s.
 - **At the device:** Raspberry Pi with a 1024 × 600 capacitive touchscreen (Elecrow 7") and Chromium in kiosk mode (`Testomatic/Notes.md`). Register's **Display mode** hides the sidebar, header, footer and page heading for a wall-screen view (`?display=1`, `body.display-mode`, the `hide-in-display-mode` class); register#125 proposes a `/kiosk` URL for it.
 
-### Why FastAPI and not Django
+### Why Django (decided 2026-12-13)
+
+- **The oven becomes a satellite of Register, like a Testomatic tester** (see "Register integration"). testomatic-ui already has the Django code for this: `RegisterAuthBackend` (Register login with an offline fallback), `register_client.py` (`X-API-Key` as the device, and errors that tell "offline" from "rejected"), the local cache and sync pattern for finalised items, the `DeviceSettings` singleton, and the templates, top bar and avatars. In FastAPI all of this would be written and maintained a second time.
+- **The supervisor is now a separate process** (see "Why the supervisor is a separate process"). The reasons for FastAPI below all came from the supervisor running inside the web server. They no longer apply.
+- **Push updates work in plain Django.** An async view under ASGI can stream Server-Sent Events. The operator view only needs one-way push, so Channels and WebSockets are not needed. Check early that async views and SSE run well on the Pi.
+- Django Ninja was considered (2026-12-13). It is a REST layer and adds no push channel, so it did not affect the decision. The UI's few REST calls (heartbeat, start, stop) are plain Django views.
+
+### Why FastAPI and not Django (2026-11-24, superseded 2026-12-13)
+
+Kept as the record. These reasons assumed that the supervisor ran inside the web server process. Also, Django can push updates with async SSE, so "Django would need Channels" overstated the case.
 
 - **OpenTorch is a long-running control loop with a UI on it.** Testomatic's apps answer a request and stop. Here the supervisor owns the serial port and makes the safety decisions all the time.
 - **Live readings matter.** A poll round takes about 2.4 s, and the operator watches the zones rise. That needs push updates (WebSocket or SSE). FastAPI has them built in, and fits the asyncio-style supervisor. Django would need Channels or a separate process.
@@ -75,23 +112,43 @@
 
 ### What to take from Testomatic
 
-1. **The look:** CoreUI, the two icon sets, Chart.js, the sidebar / top bar / footer layout, the SuperHouse logo and a version in the footer. Jinja2 syntax is very close to Django templates, so the template structure carries over.
+1. **The look:** CoreUI, the two icon sets, Chart.js, the sidebar / top bar / footer layout, the SuperHouse logo and a version in the footer. The templates carry over directly (both are Django).
 2. **Display mode becomes the operator screen at the oven.** CoreUI is a desktop admin layout, and its sidebar wastes too much of a touchscreen. The kiosk URL on the oven's screen gives a full-screen operator view: zone tiles laid out like the oven (`media/zone-positions.svg`), the live chart, large Start / Stop controls, belt state and faults, with touch-sized targets. A browser on the LAN gets the full layout with the sidebar: profiles, run history, settings.
-3. **One settings record for the oven,** like testomatic-ui's `DeviceSettings`: serial port, belt speed calibration, cool-down threshold, time zone.
-4. **No front-end build.** Server-rendered pages plus plain JavaScript and one WebSocket client. No React or Vue.
+3. **One settings record for the oven,** like testomatic-ui's `DeviceSettings`: Register URL and key, belt speed calibration, cool-down threshold, time zone. Settings that the supervisor needs to run safely (serial port, SV cap, cool-down threshold, heartbeat timeout) live in the supervisor's own configuration file, so the supervisor does not depend on the UI's database.
+4. **No front-end build.** Server-rendered pages plus plain JavaScript, one SSE client and a heartbeat timer. No React or Vue.
+5. **The Register integration:** `RegisterAuthBackend`, `register_client.py` and the sync pattern (see "Register integration"). testomatic-ui and Register copy shared files by hand today. Decide in Phase 4 whether OpenTorch also copies them, or whether the Register client becomes a small shared package.
 
 ### What to do differently
 
 - **Keep every front-end file on the device, at fixed versions.** Testomatic loads its libraries from CDNs, and Register pins some at `@latest` (simplebar). The oven's Pi may have no internet, and the safety UI must not depend on it.
 - **Check Chart.js on the Pi early.** The load should be small (16 lines of about 750 points for a 30-minute run), but if redrawing is slow in Chromium on the Pi, uPlot is much lighter.
-- **Live updates, not polling.** The supervisor pushes each poll round to the browser.
+- **Live updates, not polling.** The supervisor pushes each poll round to the UI, and the UI passes it on to each browser by SSE.
 
 ### Screens (to sketch next)
 
 - **Operator view** (kiosk, the default on the touchscreen): zone tiles in the oven's physical layout, live chart, profile name, belt speed and state, Start / Stop, fault banner.
-- **Profiles:** list, view and edit per-zone SVs and belt speed.
-- **Run history:** past runs with their chart, and `profile_report.py` results for probe passes.
+- **Profiles:** the profiles synced from Register (read only on the oven, like testomatic-ui's Test Suites page), with an "Update Now" button. Profiles are edited in Register. Local TOML profiles stay for profile development with the CLI.
+- **Run history:** past runs with their chart, `profile_report.py` results for probe passes, and the upload state of each run.
 - **Settings:** the oven's settings record.
+- **Login:** Register email and password, as in testomatic-ui.
+
+## Register integration (decided 2026-12-13)
+
+**The oven is a satellite device of Register, in the same way as a Testomatic tester.** Reflow profiles are set up in Register and synced to the oven. Run logs go from the oven to Register for reporting. Operators log in with their Register credentials. All Register traffic goes through `opentorch-ui`. The supervisor never talks to Register, so a network fault cannot affect a run.
+
+**On the oven (`opentorch-ui`), following testomatic-ui:**
+
+- **Login:** a port of `RegisterAuthBackend`. Register checks the credentials (`POST /api/v1/auth/verify/`, sent as the oven). If Register cannot be reached, the locally cached password hash is used. A local superuser stays for bring-up and as a break-glass path.
+- **Profiles:** a local cache of Register's finalised (SAVED) reflow profiles, synced by a management command (cron), an "Update Now" button, or at start-up. It never deletes. The oven runs from the cache when Register cannot be reached. At start, the UI sends the chosen profile to the supervisor with its Register ID and version, and the supervisor writes them into the run log.
+- **Run upload:** the supervisor writes each run log to local disk. The UI finds new logs, and queues each one for upload with the profile and version, the operator, the start and end times, how the run ended (completed, stopped by the operator, fault and its reason, no UI) and the `profile_report.py` result if it was a probe pass. It retries until Register accepts the run. Nothing is deleted from the oven after an upload.
+
+**In Register (new work in the Register repository):**
+
+- **A new `Oven` model**, separate from `Tester`. Ovens have different characteristics from testers: zone count and zone layout, SV limits, belt speed calibration, and no test modules. It has its own `api_key`, like `Tester`.
+- **A `ReflowProfile` model:** per-zone SVs, belt speed, the solder paste it is for, notes, and DRAFT/SAVED versions like Test Suite Packages. A SAVED version never changes, and the oven only fetches SAVED versions. A profile is linked to the oven (or oven model) it was developed on, because SVs do not carry over between ovens.
+- **A `ReflowRun` model and upload endpoint**, with the run log as a file. testomatic-ui issue #6 also needs a transport for run uploads, so design one pattern for both.
+- **API endpoints** for the oven: list and download profiles, upload a run, and accept the oven's key at `auth/verify`.
+- Later: link a reflow run to a Register Batch, and reports across runs.
 
 ## Safety requirements
 
@@ -107,6 +164,12 @@ These come from `vendor-software-issues.md`.
 8. **Self-tune (`0x1022 = 0x03`) is not used** until it is understood. The manual warns that losing power during tuning can corrupt a card.
 9. **Use zone 1 as the master heater cut-off.** Zone 1's AL2 output (active while zone 1 runs with AL2 = 400) switches the heater contactor (confirmed 2026-11-03). Stop and fault paths send heat-off to zone 1 (and AL2 = 0) first, then to every other zone. Confirmed 2026-11-03: dropping zone 1 cuts heater mains while another zone's card is still commanding heat (its SSR stays driven but the heater gets no mains). PVs keep rising for about a minute after a stop (heat stored in the plates); over-temperature rules must allow for that. Zone 1 must be running for any zone to heat, and it is a single point of failure.
 10. **The conveyor runs while the oven is hot (implemented in `oven/supervisor.py` and passed on the oven 2026-11-04; cool-down default 80 °C, no-belt runs limited to SV 100).** The oven cools about 1 °C per minute with the lid closed, and its 30-minute idle shutdown stops the belt, so in practice the cool-down lasts at most 30 minutes, the same as the vendor's delayed shutdown. Holding the oven on longer would need the heater contactor in, so it is not done. The manual says the shutdown cool-down must run with transport on "so that the chain doesn't overheat", and the vendor software will not start inspection until transport is started. So the controller must (a) start the conveyor before heat-on, and refuse to heat if the VFD does not report running (2101H), and (b) keep it running after heat-off, and after a fault, until every zone is below a set temperature, then stop it. The 30-minute idle shutdown stops the belt with the oven, so (b) must finish before it (the countdown restarts when the contactor drops). The reliability run of 2026-11-04 (SV 100, 30 min) ran with the belt stopped: acceptable at 100 °C, not at reflow temperatures. This also partly answers rule 5: on a fault, keep the belt running.
+11. **An unattended run stops itself (UI heartbeat, decided 2026-12-13).** If no UI is open for a set time while the oven heats, the supervisor stops the run. This is for convenience more than safety: an operator on the LAN can close the browser window, or their computer can crash, without a stop, and the oven must not then heat for hours with nobody watching. It is not a replacement for the hardware watchdog (rule 4), which covers a dead supervisor.
+    - **Any open UI satisfies the heartbeat.** Each open UI page (the kiosk on the touchscreen or a browser on the LAN) sends a heartbeat to `opentorch-ui` about every 15 s, and the UI passes it on to the supervisor with the page's ID. So the oven can run headless with the UI only in a browser on the LAN, and one viewer can close a window while another stays open. The heartbeat comes from the browser page, not from the Django server, because a running server with no page open means nobody is watching. With the kiosk open on the touchscreen, the timeout only acts if the kiosk browser fails.
+    - **Timeout: relaxed, 5 minutes by default** (set in the supervisor's configuration). It gives the operator time to open the UI again, or to act otherwise, without the run being interrupted. It also covers the UI service restarting, and browsers that slow down timers in background tabs (Chromium can run them only once a minute).
+    - **When it expires:** the supervisor does a normal stop (heat-off with zone 1 first, AL2 = 0, then the belt cool-down of rule 10) and logs the reason as "no UI for 5 min". The stop is final (rule 1).
+    - **The CLI counts as an open UI (confirmed 2026-12-13).** A connected `ovenctl` session that started or is watching the run sends heartbeats too. So a run started from a terminal continues while that session stays connected, and stops 5 minutes after it disconnects if no other UI is open.
+    - The timeout applies only while heating. When the oven is idle or cooling down, the heartbeat has no effect.
 
 ## Phases
 
@@ -115,8 +178,8 @@ These come from `vendor-software-issues.md`.
 | **0. Probe (read-only)** | `controller/probe.py`: read PV/output/SV from all 16 cards, read the parameters of each zone, read VFD status registers 2100H–2106H. Exercises the 2400 ↔ 9600 7N2 switching. No writes. | MacBook + FTDI USB-RS232 adapter on the oven DE9 | All devices read reliably over a 10-minute run with zero CRC errors, and the switching causes no errors. **Done 2026-11-03.** |
 | **1. Controlled writes** | Single-zone tests: write a low SV, heat on/off, confirm the 6-byte ack. **Map zones to physical heaters** (heat one zone at a time and see which column warms). VFD run, speed, stop. | MacBook | Each command is confirmed on the oven, and the zone → heater map is recorded in `CLAUDE.md`. A reliability run with heating on (missed replies seen while heating). **Done 2026-11-04.** |
 | **2. Library + simulator** | `bus` and `devices` modules with unit tests, using the recorded captures as test data. A **simulated oven** (fake cards with simple thermal behaviour) so the supervisor and UI can be developed without the oven. | Anywhere | Tests pass. The simulator runs the same code path as the real bus. |
-| **3. Controller service** | Supervisor state machine, safety rules, logging, profiles, a command-line interface. | MacBook, then Pi | A full heat-up, hold and stop on the real oven from the CLI, with the safety rules tested (stop is final, comms loss, over-temperature). |
-| **4. Web UI** | Zone tiles, controls, live chart, profiles, probe capture, fault display. | Pi + LAN | The operator can run a normal job from the touchscreen. |
+| **3. Controller service** | Supervisor state machine, safety rules, logging, profiles, a command-line interface. Then (decided 2026-12-13) the supervisor as the `opentorchd` service with its socket, `ovenctl.py` as a socket client with the direct mode kept, and the heartbeat timeout (safety rule 11). | MacBook, then Pi | A full heat-up, hold and stop on the real oven from the CLI, with the safety rules tested (stop is final, comms loss, over-temperature). Then the same run through `opentorchd`, and a test of the heartbeat timeout on the simulator and on the oven. |
+| **4. Web UI** | `opentorch-ui` (Django): zone tiles, controls, live chart (SSE), profiles, probe capture, fault display, heartbeat, Register login, profile sync and run upload. The `Oven`, `ReflowProfile` and `ReflowRun` work in Register. | Pi + LAN | The operator can run a normal job from the touchscreen with a profile from Register, and the run appears in Register. Killing the UI during a run has no effect on the run. |
 | **5. Pi deployment + hardware watchdog** | Kiosk set-up, auto-start, watchdog relay wiring, operator procedure. | Pi at the oven | The vendor PC is no longer needed. The watchdog cuts heater drive when the controller is stopped. |
 
 ## Hardware to get
@@ -147,23 +210,31 @@ Points to check in Phase 0:
 
 **Not chosen: Pi UART + RS485-TTL module.** Cheap auto-direction modules set the turnaround with an RC time constant that is often marginal at 2400 baud, and GPIO direction control from Linux has unreliable timing. It also ties the Pi ground directly to the bus with no isolation, and needs the PL011 UART (the mini-UART cannot do 2 stop bits) freed from the console and Bluetooth.
 
-## Repository layout (proposed)
+## Repository layout (proposed, revised 2026-12-13)
 
 ```
-controller/
-  probe.py            Phase 0 script
-  oven/bus.py         serial port, framing, baud switching
-  oven/devices.py     ZoneCard, SensorCard, Vfd (exists)
-  oven/supervisor.py  state machine, safety (exists), profiles
-  oven/runlog.py      CSV run log (exists; SQLite later)
-  ovenctl.py          command line on the supervisor (exists)
-  oven/sim.py         simulated oven
-  oven/api.py         FastAPI app
-  web/templates/      Jinja2 pages (CoreUI layout)
-  web/static/         CSS, JS, icons, Chart.js (no CDN)
-  tests/
-tools/decode_capture.py   bus capture decoder (exists)
+controller/                 supervisor: no web framework
+  probe.py                  Phase 0 script
+  oven/bus.py               serial port, framing, baud switching (exists)
+  oven/devices.py           ZoneCard, SensorCard, Vfd (exists)
+  oven/supervisor.py        state machine, safety (exists), profiles, heartbeat
+  oven/runlog.py            CSV run log (exists)
+  oven/server.py            opentorchd: socket server (JSON lines)
+  oven/client.py            socket client, used by ovenctl and the UI
+  ovenctl.py                command line (exists; becomes a socket client)
+  tests/                    includes the simulator fake_oven.py (exists)
+ui/                         opentorch-ui: Django project
+  manage.py, conf/
+  core/                     login (RegisterAuthBackend), DeviceSettings, register_client
+  operator/                 operator view, SSE relay, heartbeat, start/stop
+  profiles/                 Register profile cache and sync
+  runs/                     run history and the upload queue
+  templates/, static/       CoreUI layout; CSS, JS, icons, Chart.js (no CDN)
+deploy/                     systemd units, kiosk set-up
+tools/decode_capture.py     bus capture decoder (exists)
 ```
+
+The UI imports only `oven/client.py` from `controller/`, never the bus or supervisor code.
 
 The project is a git repository (since 2026-10-28).
 
@@ -178,7 +249,7 @@ The project is a git repository (since 2026-10-28).
 
 ## Controller platform: Raspberry Pi (decided 2026-11-24)
 
-**Decided 2026-11-24: Raspberry Pi with a browser UI, as in the architecture above. The ESP32-P4 trial is not done.** The key question below was answered by the user: OpenTorch is for our own oven. It will be published in case others find it useful, but other users are unlikely and may never exist, so **optimise for our use**. The strongest argument for the ESP32-P4 (one board that other R350 owners can flash) therefore carries little weight. The look and the kiosk set-up from the Testomatic projects (see "UI design") also carry over to the Pi only. The Pi gets a read-only root filesystem (overlay filesystem) against power-loss damage, and the hardware watchdog (safety rule 4) as planned. The analysis below is kept as the record.
+**Decided 2026-11-24: Raspberry Pi with a browser UI, as in the architecture above (the UI framework and process split changed on 2026-12-13; the platform did not). The ESP32-P4 trial is not done.** The key question below was answered by the user: OpenTorch is for our own oven. It will be published in case others find it useful, but other users are unlikely and may never exist, so **optimise for our use**. The strongest argument for the ESP32-P4 (one board that other R350 owners can flash) therefore carries little weight. The look and the kiosk set-up from the Testomatic projects (see "UI design") also carry over to the Pi only. The Pi gets a read-only root filesystem (overlay filesystem) against power-loss damage, and the hardware watchdog (safety rule 4) as planned. The analysis below is kept as the record.
 
 **Raised 2026-11-16.** The plan above assumes a Raspberry Pi with a browser UI. The alternative was a microcontroller with a built-in touchscreen, for example the Waveshare ESP32-P4-WIFI6-Touch-LCD-8 (8" 800 × 1280 MIPI-DSI, capacitive touch, 32 MB flash, 32 MB PSRAM, TF slot, ESP32-C6 for Wi-Fi 6 / BLE, metal case, about US$83, rated 0–60 °C, no RS-485 port). **Review this before any Phase 4 work starts**, because Phase 4 (FastAPI + web UI) is the first platform-specific work. Phases 0–3 are not affected: the protocol knowledge, safety rules and supervisor logic carry over to either platform, and the Python simulator and decoder stay useful as test tools.
 
