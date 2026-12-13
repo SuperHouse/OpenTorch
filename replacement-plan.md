@@ -124,10 +124,30 @@ Kept as the record. These reasons assumed that the supervisor ran inside the web
 - **Check Chart.js on the Pi early.** The load should be small (16 lines of about 750 points for a 30-minute run), but if redrawing is slow in Chromium on the Pi, uPlot is much lighter.
 - **Live updates, not polling.** The supervisor pushes each poll round to the UI, and the UI passes it on to each browser by SSE.
 
-### Screens (to sketch next)
+### Screens (operator view sketched 2026-12-13)
 
-- **Operator view** (kiosk, the default on the touchscreen): zone tiles in the oven's physical layout, live chart, profile name, belt speed and state, Start / Stop, fault banner.
-- **Profiles:** the profiles synced from Register (read only on the oven, like testomatic-ui's Test Suites page), with an "Update Now" button. Profiles are edited in Register. Local TOML profiles stay for profile development with the CLI.
+Sketches: design canvas "OpenTorch operator view" (claude.ai artifact, private to the user): https://claude.ai/artifact/XB3FMnLGYFHgTKVrCysUzN. It holds the operator view in its heating, ready, cooling and fault states and in dark mode, the probe calibration screen and the wall display. All values in it are sample data.
+
+- **Screen sizes (proposed 2026-12-14):**
+  - **Oven display ordered:** HOWENS 10" IPS, 1920 × 1200 (16:10), HDMI, touch and power by USB-C, 60 Hz, 300 cd/m², glossy, VESA 75 mm, listed for Raspberry Pi 5/4/3/Zero. The listing gives "10"" but a pixel pitch of 0.12445 mm, which is a 239 × 149 mm panel (11.1"). Measure it when it arrives. The listing also gives a vertical viewing angle of 60° (178° horizontal), which is unusual for IPS: check the view from the operator's position before choosing the mounting height and angle.
+  - **Reference layout: a 1280 × 800 CSS viewport.** Each screen gets the device scale factor that brings it close to this, set in the kiosk start command (`--force-device-scale-factor`): 1.5 for the 1920 × 1200 display, 1.0 for a 1280 × 800 one. The sketches are drawn at the reference size.
+  - **Touch targets:** at a scale of 1.5, a 44 px target is 8.2 mm on this panel (7.5 mm if it is really 10.1"). That is a little under the usual 9 mm guidance, so the smaller buttons ("End pass", "Change profile", the theme button) get at least 52 px. The zone tiles and the action button are much larger already.
+  - **Fluid inside the reference size:** the control column has a fixed width; the zone grid and the chart take the rest (CSS grid `fr` columns, Chart.js resizes itself), so 16:9 and 16:10 screens both work. Below about 1000 CSS px wide (a tablet, or a narrow browser window on the LAN) the columns stack, with the action button first.
+  - The wall display has its own layout, scaled the same way for a 1080p or 4K screen.
+- **Operator view** (kiosk, the default on the touchscreen, 1280 × 800 CSS px):
+  - Top bar: the state (colour as the stack light: green ready, orange heating, red fault; blue cooling), a message, the Register link state, the number of open UIs, the dark-mode button, the operator's name and avatar (as in Register: Gravatar, or initials) and a **24-hour clock**.
+  - Layout: the control column (action button, profile, probes, oven) on the left, the zone tiles and chart on the right.
+  - Zone tiles in the oven's physical layout (top row T1–T4 + Z9, bottom row B1–B7) with the belt between them.
+  - Live chart of every zone's PV. **Tap a zone tile to select it:** a ring on the tile, its line drawn heavier and the others faded, its SV as a dashed line, and its PV, SV, output and over-temperature trip point in the chart header. Tap it again to clear. Only the selected zone's SV is drawn, because 12 SV lines would hide the data. There is no separate zone detail view: PID values and other card parameters are for an engineering page on the LAN (to decide).
+  - Event markers on the chart: "Setpoint reached" (the first time every zone is within 2 °C of its SV), "Cool-down began" (Stop) and "Fault, heaters off".
+  - Profile card: the paste profile name and a small chart of its target curve with the heat, soak, spike and cool phases, then the oven settings in use (version, belt speed, SV range). The profile points are dots on the curve. A phase band shows its start and end time and temperature, and its length, as a tooltip, only while the pointer is over that band. On the touchscreen a tap on a band shows it, and a tap anywhere else hides it. The values are not shown at all times, because they would crowd a small chart. See "Register integration" for the two parts of a profile.
+  - One large action button: Start heating, Stop heating or Acknowledge fault. It is at the top of the left column, above the profile card, so it stays in the same place in every state (the profile card is taller in the ready state, where it has "Change profile").
+  - Probes card: T1–T4 readings, and "Record pass" / "End pass" to capture a probe pass. After a pass, "Pass report" opens the calibration screen.
+  - Oven card: belt, heater contactor, bus misses, open UIs. **No idle-shutdown countdown** (decided 2026-12-13). Proposed: when the oven's own 30-minute idle timer has ended the started state (every device stops answering after the contactor has been out for 30 minutes), show "Press the green Start on the oven".
+- **Probe calibration:** one probe pass plotted against the paste profile's target curve, with the phase bands, the liquidus line and the peak window. A table gives each `profile_report.py` measure against the paste's window (pass or out of window). The operator moves between passes, and saves a pass to Register or discards it. This is how the oven settings are tuned to meet the paste profile.
+- **View-only wall display** (1920 × 1080, dark): a large state banner, large zone tiles, the chart, belt, probe and operator. No controls. **It does not count as an open UI for the heartbeat** (decided 2026-12-13; see safety rule 11).
+- **Dark mode:** a per-user setting, stored against the Register user on the oven, so it follows the operator.
+- **Profiles:** the profiles synced from Register (read only on the oven, like testomatic-ui's Test Suites page), with an "Update Now" button. Profiles are edited in Register. Local TOML files stay for developing oven settings with the CLI.
 - **Run history:** past runs with their chart, `profile_report.py` results for probe passes, and the upload state of each run.
 - **Settings:** the oven's settings record.
 - **Login:** Register email and password, as in testomatic-ui.
@@ -144,8 +164,11 @@ Kept as the record. These reasons assumed that the supervisor ran inside the web
 
 **In Register (new work in the Register repository):**
 
-- **A new `Oven` model**, separate from `Tester`. Ovens have different characteristics from testers: zone count and zone layout, SV limits, belt speed calibration, and no test modules. It has its own `api_key`, like `Tester`.
-- **A `ReflowProfile` model:** per-zone SVs, belt speed, the solder paste it is for, notes, and DRAFT/SAVED versions like Test Suite Packages. A SAVED version never changes, and the oven only fetches SAVED versions. A profile is linked to the oven (or oven model) it was developed on, because SVs do not carry over between ovens.
+- **A new `Oven` model**, separate from `Tester`. Ovens have different characteristics from testers: model (R350), zone count and zone layout, SV limits, belt speed calibration, and no test modules. It has its own `api_key`, like `Tester`.
+- **A profile has two parts (decided 2026-12-13):**
+  - **`ReflowProfile`, the paste profile:** the target that we want the board to follow. It comes from the solder paste datasheet and is the same for every oven: the paste and alloy, the target curve as time/temperature pairs for the heat, soak, spike and cool phases, and the paste's window (ramp rate, soak temperature and time, time above liquidus, peak, time from 40 °C to peak, cooling rate). The calibration screen and `profile_report.py` check probe passes against it.
+  - **Oven settings for one oven model** (name to decide, for example `OvenSettings`): how one model of oven meets a paste profile. A link to the `ReflowProfile` and the oven model, the per-zone SVs and the belt speed. They are found by probe passes and do not carry over to another oven model. These are what the supervisor runs; it cannot follow a time/temperature curve directly, because each zone holds a fixed SV and the board meets the zones as the belt carries it through.
+  - Both have DRAFT/SAVED versions like Test Suite Packages. A SAVED version never changes, and the oven only fetches SAVED versions of the settings for its own model, with their paste profile. A run log records both versions.
 - **A `ReflowRun` model and upload endpoint**, with the run log as a file. testomatic-ui issue #6 also needs a transport for run uploads, so design one pattern for both.
 - **API endpoints** for the oven: list and download profiles, upload a run, and accept the oven's key at `auth/verify`.
 - Later: link a reflow run to a Register Batch, and reports across runs.
@@ -168,6 +191,8 @@ These come from `vendor-software-issues.md`.
     - **Any open UI satisfies the heartbeat.** Each open UI page (the kiosk on the touchscreen or a browser on the LAN) sends a heartbeat to `opentorch-ui` about every 15 s, and the UI passes it on to the supervisor with the page's ID. So the oven can run headless with the UI only in a browser on the LAN, and one viewer can close a window while another stays open. The heartbeat comes from the browser page, not from the Django server, because a running server with no page open means nobody is watching. With the kiosk open on the touchscreen, the timeout only acts if the kiosk browser fails.
     - **Timeout: relaxed, 5 minutes by default** (set in the supervisor's configuration). It gives the operator time to open the UI again, or to act otherwise, without the run being interrupted. It also covers the UI service restarting, and browsers that slow down timers in background tabs (Chromium can run them only once a minute).
     - **When it expires:** the supervisor does a normal stop (heat-off with zone 1 first, AL2 = 0, then the belt cool-down of rule 10) and logs the reason as "no UI for 5 min". The stop is final (rule 1).
+    - **A view-only display does not count (decided 2026-12-13).** A wall display only receives updates and sends no heartbeat. If it counted, a screen on the wall would keep a forgotten run heating indefinitely.
+    - **No countdown on screen.** An open UI satisfies the heartbeat, so a UI that could show the countdown would always show it as stopped.
     - **The CLI counts as an open UI (confirmed 2026-12-13).** A connected `ovenctl` session that started or is watching the run sends heartbeats too. So a run started from a terminal continues while that session stays connected, and stops 5 minutes after it disconnects if no other UI is open.
     - The timeout applies only while heating. When the oven is idle or cooling down, the heartbeat has no effect.
 
@@ -186,7 +211,7 @@ These come from `vendor-software-issues.md`.
 
 - A **USB-RS232 adapter with a genuine FTDI chip** (FT232R or similar) and a real RS-232 transceiver (MAX3232 class, ±5 V or more), with DTR and RTS wired to the DE9. The vendor PC's adapter failed on the 7N2 baud switching (R2 in `vendor-software-issues.md`), so avoid PL2303 and cheap clones.
 - Spare / fallback: a **genuine FTDI USB-RS485 adapter** with hardware direction control (TXDEN). See "Bus connection".
-- A Raspberry Pi 4 or 5, and a 10" HDMI or DSI touchscreen.
+- A Raspberry Pi 4 or 5, and a 10" HDMI or DSI touchscreen. **Display ordered 2026-12-14:** HOWENS 10" 1920 × 1200 HDMI touchscreen (see "Screen sizes" under the UI design).
 - Later: a relay module (or a dedicated watchdog relay) for the hardware watchdog.
 
 ## Bus connection (decided 2026-10-29)
