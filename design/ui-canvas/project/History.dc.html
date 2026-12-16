@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Run history</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.pt { border-collapse: collapse; }
+.pt th, .pt td { border-bottom: 1px solid #e4e7eb; padding: 6px 6px; }
+.pt tbody tr:last-child td, .pt tbody tr:last-child th { border-bottom: 0; }
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; background: #ebedef; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: #1f2937; font-variant-numeric: tabular-nums; display: flex; flex-direction: column">
+
+  <header style="height: 64px; flex-shrink: 0; background: #D1D5DB; color: #111827; display: flex; align-items: center; gap: 16px; padding: 0 20px; box-sizing: border-box">
+    <div style="display: flex; align-items: baseline; gap: 8px">
+      <span style="font-size: 20px; font-weight: 700; letter-spacing: 0.01em">OpenTorch</span>
+      <span style="font-size: 13px; opacity: 0.8">R350</span>
+    </div>
+    <span style="background: #ffffff; color: #374151; padding: 6px 14px; border-radius: 999px; font-size: 14px; font-weight: 700; letter-spacing: 0.06em">IDLE</span>
+    <div style="flex: 1; min-width: 0; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Run history · {{waiting}} waiting for upload</div>
+    <div style="display: flex; align-items: center; gap: 10px">
+      <span style="font-size: 14px; font-weight: 600">Operator Name</span>
+      <div style="width: 36px; height: 36px; border-radius: 50%; background: #0e7490; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700">ON</div>
+    </div>
+    <span style="font-size: 16px; font-weight: 600">15:34</span>
+  </header>
+
+  <div style="flex: 1; display: flex; gap: 16px; padding: 16px; box-sizing: border-box; min-height: 0">
+
+    <!-- Left: runs -->
+    <section style="width: 500px; flex-shrink: 0; background: #ffffff; border: 1px solid #d8dbe0; border-radius: 8px; padding: 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px">
+      <div style="height: 52px; display: flex; align-items: center; gap: 16px">
+        <a href="Idle.dc.html" style="height: 52px; box-sizing: border-box; padding: 0 14px; border: 1px solid #b1b7c1; border-radius: 6px; color: #3c4b64; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 6px; text-decoration: none">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg>
+          Operator view
+        </a>
+        <h1 style="margin: 0; font-size: 20px; font-weight: 700; color: #3c4b64">Run history</h1>
+      </div>
+
+      <div role="group" aria-label="Show" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px">
+        <sc-for list="{{filters}}" as="f" hint-placeholder-count="4">
+          <button type="button" aria-pressed="{{f.pressed}}" onClick="{{f.pick}}" style="height: 52px; border: 1px solid {{f.border}}; border-radius: 6px; background: {{f.bg}}; color: {{f.fg}}; font-size: 14px; font-weight: 600; font-family: inherit">{{f.label}}</button>
+        </sc-for>
+      </div>
+
+      <div role="listbox" aria-label="Runs" style="display: flex; flex-direction: column; gap: 6px; min-height: 0">
+        <sc-for list="{{rows}}" as="r" hint-placeholder-count="7">
+          <button type="button" role="option" aria-selected="{{r.on}}" onClick="{{r.pick}}" style="height: 64px; flex-shrink: 0; box-sizing: border-box; border: {{r.bw}} solid {{r.border}}; border-radius: 8px; background: {{r.bg}}; padding: 0 14px; display: flex; flex-direction: column; justify-content: center; gap: 4px; text-align: left; font-family: inherit; color: #1f2937; cursor: pointer">
+            <span style="display: flex; justify-content: space-between; gap: 10px; width: 100%">
+              <span style="font-size: 15px; font-weight: 700">{{r.when}}<span style="font-weight: 400; color: #636f83"> · {{r.dur}}</span></span>
+              <span style="font-size: 13px; font-weight: 600; color: {{r.endColor}}">{{r.endShort}}</span>
+            </span>
+            <span style="display: flex; justify-content: space-between; gap: 10px; width: 100%; font-size: 13px; color: #636f83">
+              <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.profile}}</span>
+              <span style="flex-shrink: 0; color: {{r.upColor}}">{{r.meta}}</span>
+            </span>
+          </button>
+        </sc-for>
+        <sc-if value="{{empty}}" hint-placeholder-val="{{ false }}">
+          <p style="margin: 8px 0 0; font-size: 14px; color: #636f83">No runs match this filter.</p>
+        </sc-if>
+      </div>
+    </section>
+
+    <!-- Right: detail -->
+    <section style="flex: 1; min-width: 0; background: #ffffff; border: 1px solid #d8dbe0; border-radius: 8px; padding: 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px">
+      <div style="height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 12px">
+        <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+          <h2 style="margin: 0; font-size: 22px; font-weight: 700; color: #3c4b64">{{d.title}}</h2>
+          <span style="font-size: 13px; color: #636f83; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{d.profileLong}}</span>
+        </div>
+        <span style="flex-shrink: 0; background: {{d.endBg}}; color: {{d.endColor}}; border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 700">{{d.endLong}}</span>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+        <sc-for list="{{facts}}" as="f" hint-placeholder-count="7">
+          <div style="grid-column: {{f.span}}; height: 52px; box-sizing: border-box; background: #f3f4f7; border-radius: 6px; padding: 6px 10px; display: flex; flex-direction: column; justify-content: center; gap: 1px; min-width: 0">
+            <span style="font-size: 12px; color: #636f83">{{f.k}}</span>
+            <span style="font-size: 14px; font-weight: 600; color: {{f.color}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.v}}</span>
+          </div>
+        </sc-for>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="display: flex; align-items: center; gap: 16px; font-size: 12px; color: #636f83">
+          <span style="font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase">Zone temperatures</span>
+          <span style="display: flex; align-items: center; gap: 6px"><span style="width: 18px; height: 3px; background: #111827"></span>Probe T1</span>
+          <span style="display: flex; align-items: center; gap: 6px"><span style="width: 16px; height: 10px; background: rgba(17, 24, 39, 0.08)"></span>Probe pass</span>
+          <sc-if value="{{d.hasRevs}}" hint-placeholder-val="{{ true }}">
+            <span style="display: flex; align-items: center; gap: 6px"><span style="width: 2px; height: 12px; background: #7c3aed"></span>Revision</span>
+          </sc-if>
+        </div>
+        <svg width="700" height="232" viewBox="0 0 700 232" role="img" aria-label="{{d.aria}}">
+          <sc-for list="{{passBands}}" as="b" hint-placeholder-count="3">
+            <rect x="{{b.x}}" y="8" width="{{b.w}}" height="196" fill="#111827" fill-opacity="0.07"></rect>
+          </sc-for>
+          <sc-for list="{{yTicks}}" as="g" hint-placeholder-count="6">
+            <line x1="44" x2="692" y1="{{g.y}}" y2="{{g.y}}" stroke="#ebedef" stroke-width="1"></line>
+            <text x="38" y="{{g.ly}}" text-anchor="end" font-size="11" fill="#636f83">{{g.label}}</text>
+          </sc-for>
+          <sc-for list="{{xTicks}}" as="g" hint-placeholder-count="7">
+            <text x="{{g.x}}" y="224" text-anchor="middle" font-size="11" fill="#636f83">{{g.label}}</text>
+          </sc-for>
+          <sc-for list="{{lines}}" as="l" hint-placeholder-count="12">
+            <polyline points="{{l.pts}}" fill="none" stroke="{{l.color}}" stroke-width="1.5" stroke-opacity="0.55" stroke-linejoin="round"></polyline>
+          </sc-for>
+          <sc-for list="{{probeLines}}" as="pl" hint-placeholder-count="2">
+            <polyline points="{{pl.pts}}" fill="none" stroke="#111827" stroke-width="2.5" stroke-linejoin="round"></polyline>
+          </sc-for>
+          <sc-for list="{{revMarks}}" as="m" hint-placeholder-count="2">
+            <line x1="{{m.x}}" x2="{{m.x}}" y1="8" y2="204" stroke="#7c3aed" stroke-width="1.5"></line>
+          </sc-for>
+          <sc-for list="{{events}}" as="e" hint-placeholder-count="2">
+            <line x1="{{e.x}}" x2="{{e.x}}" y1="8" y2="204" stroke="{{e.color}}" stroke-width="2" stroke-dasharray="{{e.dash}}"></line>
+            <text x="{{e.tx}}" y="{{e.ty}}" text-anchor="{{e.anchor}}" font-size="11" font-weight="700" fill="{{e.color}}">{{e.label}}</text>
+          </sc-for>
+        </svg>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 4px; min-height: 0">
+        <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #636f83">Probe passes</span>
+        <sc-if value="{{d.hasPasses}}" hint-placeholder-val="{{ true }}">
+          <table class="pt" style="width: 100%; font-size: 13px">
+            <tbody>
+              <sc-for list="{{d.passes}}" as="q" hint-placeholder-count="3">
+                <tr>
+                  <th scope="row" style="text-align: left; font-weight: 600; width: 22%">{{q.title}}</th>
+                  <td style="color: {{q.color}}">{{q.result}}</td>
+                  <td style="text-align: right; width: 96px"><a href="Calibration.dc.html" style="height: 52px; box-sizing: border-box; padding: 0 12px; border: 1px solid #b1b7c1; border-radius: 6px; color: #3c4b64; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; text-decoration: none">Report</a></td>
+                </tr>
+              </sc-for>
+            </tbody>
+          </table>
+        </sc-if>
+        <sc-if value="{{d.noPasses}}" hint-placeholder-val="{{ false }}">
+          <span style="font-size: 14px; color: #636f83">No probe passes in this run.</span>
+        </sc-if>
+      </div>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const st = this.state || {};
+    const SAC = [180, 180, 175, 175, 170, 170, 170, 170, 160, 160, 255, 260];
+    const SNBI = [120, 120, 120, 120, 125, 125, 125, 125, 115, 115, 185, 190];
+    const TGT_SAC = [[0, 25], [75, 150], [165, 200], [210, 245], [270, 100]];
+    const TGT_SNBI = [[0, 25], [60, 95], [160, 120], [205, 170], [260, 70]];
+    // stop: minute of heat-off. passes: [start minute, title, result, ok|warn, peak shift °C]
+    const RUNS = [
+      { when: '14 Dec 14:40', end: '15:31', stop: 51, paste: 'AIM M8 SAC305', set: 'Trial 1 draft, rev 1–4', sv: SAC, tgt: TGT_SAC, endKind: 'stop',
+        revs: [12, 22, 34], passes: [[8, 'Pass 1 · rev 1', '5 of 6 in window · soak 8 s long', 'warn', 0], [17, 'Pass 2 · rev 2', '5 of 6 in window · peak 251 °C, high', 'warn', 6], [27.5, 'Pass 3 · rev 3', '6 of 6 in window', 'ok', 0]],
+        up: 'wait', upText: 'Waiting: Register offline, next try 15:36', misses: '0', source: 'Kiosk' },
+      { when: '13 Dec 13:58', end: '14:46', stop: 48, paste: 'AIM M8 SAC305', set: 'Trial 1 v3', sv: SAC, tgt: TGT_SAC, endKind: 'stop',
+        revs: [], passes: [[20, 'Pass 1', '5 of 6 in window · soak 8 s long', 'warn', 0]], up: 'ok', upText: 'Uploaded 13 Dec 14:47', misses: '1 (Z5)', source: 'Kiosk' },
+      { when: '12 Dec 10:12', end: '10:58', stop: 46, paste: 'AIM M8 SAC305', set: 'Trial 1 v3', sv: SAC, tgt: TGT_SAC, endKind: 'stop',
+        revs: [], passes: [], up: 'ok', upText: 'Uploaded 12 Dec 10:59', misses: '0', source: 'LAN browser' },
+      { when: '11 Dec 16:05', end: '16:19', stop: 14, paste: 'AIM M8 SAC305', set: 'Trial 1 v3', sv: SAC, tgt: TGT_SAC, endKind: 'fault', fault: 'Fault: Z7 stopped answering',
+        revs: [], passes: [], up: 'ok', upText: 'Uploaded 11 Dec 16:20', misses: '6 (Z7)', source: 'Kiosk' },
+      { when: '10 Dec 09:30', end: '11:42', stop: 132, paste: 'AIM M8 SAC305', set: 'Trial 1 v3', sv: SAC, tgt: TGT_SAC, endKind: 'noui',
+        revs: [], passes: [], up: 'ok', upText: 'Uploaded 10 Dec 11:43', misses: '2', source: 'LAN browser' },
+      { when: '9 Dec 14:02', end: '14:40', stop: 38, paste: 'SnBi58 low-temperature', set: 'Trial 1 v1', sv: SNBI, tgt: TGT_SNBI, endKind: 'stop',
+        revs: [], passes: [[15, 'Pass 1', '4 of 6 in window · peak low, ramp slow', 'warn', -8]], up: 'ok', upText: 'Uploaded 9 Dec 14:41', misses: '0', source: 'Kiosk' },
+      { when: '4 Dec 15:10', end: '15:42', stop: 32, paste: 'AIM M8 SAC305', set: 'Trial 0 draft (imported from aim-m8-sac305.toml)', sv: SAC, tgt: TGT_SAC, endKind: 'stop',
+        revs: [], passes: [], up: 'ok', upText: 'Uploaded 4 Dec 15:43', misses: '0', source: 'ovenctl (CLI)' }
+    ];
+    const END = {
+      stop: { short: 'Stopped', long: 'Stopped by operator', color: '#1D4ED8', bg: '#e8eefc' },
+      fault: { short: 'Fault', long: 'Fault', color: '#b91c1c', bg: '#fdecec' },
+      noui: { short: 'No UI 5 min', long: 'Stopped: no UI for 5 min', color: '#b45309', bg: '#fdf3e2' }
+    };
+    const UP = { ok: { label: 'Uploaded', color: '#1b7a3d' }, wait: { label: 'Waiting', color: '#b45309' }, none: { label: 'Local only', color: '#636f83' } };
+
+    const filter = st.filter || 'all';
+    const keep = { all: () => true, passes: (r) => r.passes.length > 0, faults: (r) => r.endKind !== 'stop', upload: (r) => r.up === 'wait' };
+    const shown = RUNS.map((r, k) => [r, k]).filter(([r]) => keep[filter](r));
+    const sel = st.sel !== undefined ? st.sel : 0;
+
+    const filters = [['all', 'All'], ['passes', 'Probe passes'], ['faults', 'Faults'], ['upload', 'Not uploaded']].map(([id, label]) => {
+      const on = id === filter;
+      return { label, pressed: on ? 'true' : 'false', border: on ? '#321fdb' : '#b1b7c1', bg: on ? '#321fdb' : '#ffffff', fg: on ? '#ffffff' : '#3c4b64',
+        pick: () => { const first = RUNS.findIndex(keep[id]); this.setState({ filter: id, sel: keep[id](RUNS[sel]) ? sel : (first >= 0 ? first : sel) }); } };
+    });
+
+    const durText = (m) => m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min';
+    const rows = shown.map(([r, k]) => {
+      const on = k === sel, n = r.passes.length;
+      return {
+        when: r.when, dur: durText(r.stop), endShort: r.endKind === 'fault' ? 'Fault' : END[r.endKind].short, endColor: END[r.endKind].color,
+        profile: r.paste + ' · ' + r.set, meta: (n ? n + (n === 1 ? ' pass · ' : ' passes · ') : '') + UP[r.up].label, upColor: UP[r.up].color,
+        on: on ? 'true' : 'false', bw: on ? '2px' : '1px', border: on ? '#321fdb' : '#d8dbe0', bg: on ? '#f0eefe' : '#ffffff',
+        pick: () => this.setState({ sel: k })
+      };
+    });
+
+    const r = RUNS[sel];
+    const e = END[r.endKind];
+    const TAU = [1.8, 1.7, 1.9, 1.8, 2.0, 1.8, 2.0, 1.9, 1.4, 1.8, 2.1, 2.2];
+    const COLORS = ['#C2410C', '#0369A1', '#B45309', '#0F766E', '#BE185D', '#4D7C0F', '#7C2D12', '#1D4ED8', '#A16207', '#047857', '#9F1239', '#6D28D9'];
+    const span = r.stop + 10;
+    const L = 44, pw = 648, T0 = 8, ph = 196;
+    const X = (t) => (L + pw * t / span).toFixed(1);
+    const Y = (v) => (T0 + ph * (1 - v / 300)).toFixed(1);
+    const faultZone = r.endKind === 'fault' ? 6 : -1;
+    let tSet = null;
+    const series = r.sv.map((sv, i) => {
+      const pts = []; let T = 25;
+      for (let t = 0; t <= span + 1e-9; t += span / 160) {
+        if (!(i === faultZone && t > r.stop - 0.2)) pts.push(X(t) + ',' + Y(T));
+        const dt = span / 160;
+        T += t < r.stop ? (sv - T) * dt / TAU[i] : (25 - T) * dt / 60;
+      }
+      return pts.join(' ');
+    });
+    for (let t = 0; t < r.stop; t += 0.1) { if (r.sv.every((sv, i) => sv - (sv - 25) * Math.exp(-t / TAU[i]) >= sv - 2)) { tSet = t; break; } }
+
+    const interp = (tg, x) => { if (x <= 0) return tg[0][1]; for (let k = 1; k < tg.length; k++) { const a = tg[k - 1], b = tg[k]; if (x <= b[0]) return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); } return tg[tg.length - 1][1]; };
+    const probeLines = r.passes.map(([t0, , , , shift]) => { const pts = []; for (let x = 0; x <= r.tgt[r.tgt.length - 1][0]; x += 5) pts.push(X(t0 + x / 60) + ',' + Y(interp(r.tgt, x) + shift * Math.exp(-Math.pow((x - r.tgt[3][0]) / 28, 2)))); return { pts: pts.join(' ') }; });
+    const passBands = r.passes.map(([t0]) => ({ x: X(t0), w: (Number(X(t0 + r.tgt[r.tgt.length - 1][0] / 60)) - Number(X(t0))).toFixed(1) }));
+
+    const events = [];
+    const early = tSet !== null && Number(X(tSet)) < 160;
+    if (tSet !== null && tSet < r.stop) events.push({ x: X(tSet), tx: (Number(X(tSet)) + (early ? 5 : -5)).toFixed(1), ty: 196, anchor: early ? 'start' : 'end', label: 'Setpoint reached', color: '#1b7a3d', dash: '4 3' });
+    const stopLabel = r.endKind === 'fault' ? 'Fault, heaters off' : (r.endKind === 'noui' ? 'No UI for 5 min, stopped' : 'Cool-down began (Stop)');
+    events.push({ x: X(r.stop), tx: (Number(X(r.stop)) - 5).toFixed(1), ty: 22, anchor: 'end', label: stopLabel, color: r.endKind === 'fault' ? '#b91c1c' : (r.endKind === 'noui' ? '#b45309' : '#1D4ED8'), dash: r.endKind === 'fault' ? '' : '4 3' });
+
+    const step = span <= 40 ? 5 : (span <= 70 ? 10 : 30);
+    const xTicks = []; for (let t = 0; t <= span; t += step) xTicks.push({ x: X(t), label: String(t) });
+    xTicks[xTicks.length - 1].label += ' min';
+
+    const facts = [
+      { k: 'Operator', v: 'Operator Name', color: '#1f2937', span: 'span 1' },
+      { k: 'Heat on, heat off', v: r.when.split(' ').pop() + ' to ' + r.end, color: '#1f2937', span: 'span 1' },
+      { k: 'Heating time', v: durText(r.stop), color: '#1f2937', span: 'span 1' },
+      { k: 'Setpoint reached', v: tSet !== null && tSet < r.stop ? 'After ' + Math.round(tSet) + ' min' : 'Not reached', color: '#1f2937', span: 'span 1' },
+      { k: 'Started from', v: r.source, color: '#1f2937', span: 'span 1' },
+      { k: 'Bus misses', v: r.misses, color: r.endKind === 'fault' ? '#b91c1c' : '#1f2937', span: 'span 1' },
+      { k: 'Register', v: r.upText, color: UP[r.up].color, span: 'span 2' }
+    ];
+
+    return {
+      waiting: RUNS.filter((x) => x.up === 'wait').length,
+      filters, rows, empty: rows.length === 0, facts, lines: series.map((pts, i) => ({ pts, color: COLORS[i] })), probeLines, passBands, events,
+      revMarks: r.revs.map((t) => ({ x: X(t) })),
+      yTicks: [0, 50, 100, 150, 200, 250, 300].map((v) => ({ y: Y(v), ly: (Number(Y(v)) + 4).toFixed(1), label: v === 300 ? '300 °C' : String(v) })),
+      xTicks,
+      d: {
+        title: r.when, profileLong: r.paste + ' · R350 ' + r.set, endLong: r.endKind === 'fault' ? r.fault : e.long, endColor: e.color, endBg: e.bg,
+        hasRevs: r.revs.length > 0, hasPasses: r.passes.length > 0, noPasses: r.passes.length === 0,
+        passes: r.passes.map(([, title, result, kind]) => ({ title, result, color: kind === 'ok' ? '#1b7a3d' : '#b45309' })),
+        aria: 'Zone temperatures for the run of ' + r.when
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

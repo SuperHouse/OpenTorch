@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wall display</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1920px; height: 1080px; box-sizing: border-box; background: #14171e; color: #e8eaee; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-variant-numeric: tabular-nums; display: flex; flex-direction: column">
+
+  <header style="height: 150px; flex-shrink: 0; background: #15803D; color: #ffffff; display: flex; align-items: center; gap: 40px; padding: 0 40px; box-sizing: border-box">
+    <span style="font-size: 84px; font-weight: 800; letter-spacing: 0.04em; line-height: 1">READY</span>
+    <span style="flex: 1; font-size: 36px; font-weight: 600">Load boards</span>
+    <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px">
+      <span style="font-size: 32px; font-weight: 700">AIM M8 SAC305 · R350 trial 1</span>
+      <span style="font-size: 26px">Ready since 14:28</span>
+    </div>
+  </header>
+
+  <div style="flex: 1; display: flex; flex-direction: column; gap: 24px; padding: 32px; box-sizing: border-box; min-height: 0">
+
+    <section style="display: flex; flex-direction: column; gap: 12px">
+      <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px">
+        <sc-for list="{{topRow}}" as="z" hint-placeholder-count="5">
+          <div style="grid-column: {{z.span}}; height: 184px; box-sizing: border-box; background: #1f232d; border: 1px solid #343a48; border-radius: 12px; padding: 16px 20px; display: flex; flex-direction: column; gap: 6px">
+            <div style="display: flex; justify-content: space-between; align-items: baseline">
+              <span style="font-size: 24px; font-weight: 700; color: #d5d9e0">{{z.label}}</span>
+              <span style="font-size: 18px; color: #a3abb9">{{z.pos}}</span>
+            </div>
+            <div style="font-size: 76px; font-weight: 700; line-height: 1">{{z.pv}}<span style="font-size: 30px; font-weight: 500">°C</span></div>
+            <div style="display: flex; justify-content: space-between; font-size: 22px; color: #a3abb9">
+              <span>SV {{z.sv}}</span>
+              <span style="font-weight: 700; color: #fb923c">{{z.out}}%</span>
+            </div>
+            <div style="height: 8px; background: #2c313d; border-radius: 4px; overflow: hidden">
+              <div style="width: {{z.out}}%; height: 8px; background: #EA580C"></div>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+      <div style="height: 56px; display: flex; align-items: center; gap: 20px; font-size: 20px; color: #a3abb9">
+        <span>Entry</span>
+        <div style="flex: 1; height: 3px; background: #3b4150"></div>
+        <span style="display: flex; align-items: center; gap: 10px; font-size: 26px; font-weight: 700; color: #d5d9e0">Belt 6.00 Hz
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+        </span>
+        <div style="flex: 1; height: 3px; background: #3b4150"></div>
+        <span>Exit</span>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px">
+        <sc-for list="{{bottomRow}}" as="z" hint-placeholder-count="7">
+          <div style="grid-column: {{z.span}}; height: 184px; box-sizing: border-box; background: #1f232d; border: 1px solid #343a48; border-radius: 12px; padding: 16px 20px; display: flex; flex-direction: column; gap: 6px">
+            <div style="display: flex; justify-content: space-between; align-items: baseline">
+              <span style="font-size: 24px; font-weight: 700; color: #d5d9e0">{{z.label}}</span>
+              <span style="font-size: 18px; color: #a3abb9">{{z.pos}}</span>
+            </div>
+            <div style="font-size: 76px; font-weight: 700; line-height: 1">{{z.pv}}<span style="font-size: 30px; font-weight: 500">°C</span></div>
+            <div style="display: flex; justify-content: space-between; font-size: 22px; color: #a3abb9">
+              <span>SV {{z.sv}}</span>
+              <span style="font-weight: 700; color: #fb923c">{{z.out}}%</span>
+            </div>
+            <div style="height: 8px; background: #2c313d; border-radius: 4px; overflow: hidden">
+              <div style="width: {{z.out}}%; height: 8px; background: #EA580C"></div>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+
+    <div style="flex: 1; display: flex; gap: 24px; min-height: 0">
+      <section style="width: 1340px; background: #1f232d; border: 1px solid #343a48; border-radius: 12px; padding: 18px 20px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px">
+        <div style="height: 30px; display: flex; align-items: center; justify-content: space-between">
+          <span style="font-size: 22px; font-weight: 700; color: #d5d9e0">Zone temperatures</span>
+          <div style="display: flex; align-items: center; gap: 20px; font-size: 18px; color: #a3abb9">
+            <span style="display: flex; align-items: center; gap: 8px"><span style="width: 20px; height: 4px; background: #EA580C"></span>Top</span>
+            <span style="display: flex; align-items: center; gap: 8px"><span style="width: 20px; height: 4px; background: #D97706"></span>Z9</span>
+            <span style="display: flex; align-items: center; gap: 8px"><span style="width: 20px; height: 4px; background: #3B82F6"></span>Bottom</span>
+            <span style="display: flex; align-items: center; gap: 8px"><span style="width: 20px; height: 5px; background: #f3f4f6"></span>Probe T1</span>
+          </div>
+        </div>
+        <svg width="1300" height="316" viewBox="0 0 1300 316" role="img" aria-label="Zone temperatures over the last 30 minutes">
+          <sc-for list="{{yTicks}}" as="g" hint-placeholder-count="7">
+            <line x1="56" x2="1284" y1="{{g.y}}" y2="{{g.y}}" stroke="#2c313d" stroke-width="1"></line>
+            <text x="46" y="{{g.ly}}" text-anchor="end" font-size="15" fill="#a3abb9">{{g.label}}</text>
+          </sc-for>
+          <sc-for list="{{xTicks}}" as="g" hint-placeholder-count="7">
+            <text x="{{g.x}}" y="310" text-anchor="middle" font-size="15" fill="#a3abb9">{{g.label}}</text>
+          </sc-for>
+          <line x1="{{setX}}" x2="{{setX}}" y1="12" y2="286" stroke="#4ade80" stroke-width="2" stroke-dasharray="5 5"></line>
+          <text x="{{setLX}}" y="32" text-anchor="end" font-size="16" font-weight="700" fill="#4ade80">READY</text>
+          <sc-for list="{{lines}}" as="l" hint-placeholder-count="12">
+            <polyline points="{{l.points}}" fill="none" stroke="{{l.color}}" stroke-width="2.4" stroke-linejoin="round"></polyline>
+          </sc-for>
+          <polyline points="{{probePoints}}" fill="none" stroke="#f3f4f6" stroke-width="4" stroke-linejoin="round"></polyline>
+        </svg>
+      </section>
+
+      <section style="flex: 1; background: #1f232d; border: 1px solid #343a48; border-radius: 12px; padding: 20px 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+        <span style="font-size: 64px; font-weight: 700; line-height: 1">14:31</span>
+        <div style="display: flex; justify-content: space-between; font-size: 24px">
+          <span style="color: #a3abb9">Belt</span>
+          <span style="font-weight: 700; color: #4ade80">6.00 Hz, running</span>
+        </div>
+        <div style="display: flex; justify-content: space-between; font-size: 24px">
+          <span style="color: #a3abb9">Probe T1</span>
+          <span style="font-weight: 700">{{probeNow}} °C</span>
+        </div>
+        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 24px">
+          <span style="color: #a3abb9">Operator</span>
+          <span style="display: flex; align-items: center; gap: 12px; font-weight: 700">Operator Name
+            <span style="width: 40px; height: 40px; border-radius: 50%; background: #0e7490; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700">ON</span>
+          </span>
+        </div>
+        <div style="margin-top: auto; display: flex; align-items: center; gap: 10px; font-size: 18px; color: #a3abb9">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+          View only. This screen has no controls.
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const SV = [180, 180, 175, 175, 170, 170, 170, 170, 160, 160, 255, 260];
+    const POS = ['T1', 'B1', 'T2', 'B2', 'T3', 'B3', 'T4', 'B4', 'Convection, over B5–B7', 'B5', 'B6', 'B7'];
+    const OUT = [34, 41, 22, 38, 30, 45, 27, 40, 18, 35, 62, 66];
+    const COLD = [22, 23, 22, 23, 23, 22, 23, 22, 24, 23, 23, 24];
+    const TAU = [1.8, 1.7, 1.9, 1.8, 2.0, 1.8, 2.0, 1.9, 1.4, 1.8, 2.1, 2.2];
+    const COLORS = ['#C2410C', '#1D4ED8', '#EA580C', '#2563EB', '#F97316', '#3B82F6', '#FB923C', '#60A5FA', '#D97706', '#0EA5E9', '#38BDF8', '#93C5FD'];
+    const PROFILE = [[0, 25], [75, 150], [165, 200], [210, 245], [270, 100]];
+    const now = 14.3, tB = 11.0;
+    const heat = (i, t) => {
+      const k = Math.max(0, t - 0.5) / TAU[i];
+      return COLD[i] + (SV[i] - COLD[i]) * (1 - Math.exp(-k)) + 0.02 * SV[i] * k * Math.exp(1 - k);
+    };
+    // READY rule: every zone within ±5 °C of its SV for 3 minutes in a row.
+    let tSet = 10, inBand = null;
+    for (let t = 0.5; t < 30; t = Math.round((t + 0.1) * 10) / 10) {
+      const ok = SV.every((sv, i) => Math.abs(heat(i, t) - sv) <= 5);
+      if (!ok) inBand = null; else if (inBand === null) inBand = t;
+      if (inBand !== null && t - inBand >= 3) { tSet = t; break; }
+    }
+    const L = 56, pw = 1228, T = 12, ph = 274;
+    const X = (t) => (L + pw * t / 30).toFixed(1);
+    const Y = (v) => (T + ph * (1 - v / 300)).toFixed(1);
+    const lines = SV.map((sv, i) => {
+      const pts = [];
+      for (let t = 0; t <= now + 1e-6; t += 0.25) pts.push(X(t) + ',' + Y(heat(i, t)));
+      return { points: pts.join(' '), color: COLORS[i] };
+    });
+    const interp = (s) => {
+      if (s <= 0) return PROFILE[0][1];
+      for (let k = 1; k < PROFILE.length; k++) {
+        const a = PROFILE[k - 1], b = PROFILE[k];
+        if (s <= b[0]) return a[1] + (b[1] - a[1]) * (s - a[0]) / (b[0] - a[0]);
+      }
+      return PROFILE[PROFILE.length - 1][1];
+    };
+    const probeAt = (s) => interp(s - 8) + 3 * Math.sin(s / 20);
+    const probePts = [];
+    for (let t = tB; t <= now + 1e-6; t += 1 / 12) probePts.push(X(t) + ',' + Y(probeAt((t - tB) * 60)));
+    const zone = (i) => ({ label: 'Z' + (i + 1), pos: POS[i], sv: SV[i], pv: String(Math.round(heat(i, now))), out: OUT[i], span: i === 8 ? 'span 3' : 'span 1' });
+    return {
+      topRow: [0, 2, 4, 6, 8].map(zone),
+      bottomRow: [1, 3, 5, 7, 9, 10, 11].map(zone),
+      lines, probePoints: probePts.join(' '), probeNow: Math.round(probeAt((now - tB) * 60)),
+      setX: X(tSet), setLX: (Number(X(tSet)) - 8).toFixed(1),
+      yTicks: [0, 50, 100, 150, 200, 250, 300].map((v) => ({ y: Y(v), ly: (Number(Y(v)) + 5).toFixed(1), label: v === 300 ? '300 °C' : String(v) })),
+      xTicks: [0, 5, 10, 15, 20, 25, 30].map((t) => ({ x: X(t), label: t === 30 ? '30 min' : String(t) }))
+    };
+  }
+}
+</script>
+</body>
+</html>

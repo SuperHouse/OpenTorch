@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Log in</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; background: #ebedef; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: #1f2937; display: flex; flex-direction: column">
+
+  <header style="height: 64px; flex-shrink: 0; background: {{hdr.bg}}; color: {{hdr.fg}}; display: flex; align-items: center; gap: 16px; padding: 0 20px; box-sizing: border-box">
+    <div style="display: flex; align-items: baseline; gap: 8px">
+      <span style="font-size: 20px; font-weight: 700; letter-spacing: 0.01em">OpenTorch</span>
+      <span style="font-size: 13px; opacity: 0.8">R350</span>
+    </div>
+    <span style="background: #ffffff; color: {{hdr.pill}}; padding: 6px 14px; border-radius: 999px; font-size: 14px; font-weight: 700; letter-spacing: 0.06em">{{hdr.label}}</span>
+    <div style="flex: 1; min-width: 0; font-size: 15px; font-weight: {{hdr.weight}}">{{hdr.msg}}</div>
+    <span style="font-size: 16px; font-weight: 600">{{hdr.clock}}</span>
+  </header>
+
+  <div style="flex: 1; min-height: 0; display: flex; gap: 16px; padding: 16px; box-sizing: border-box">
+
+    <section style="width: 520px; flex-shrink: 0; background: #ffffff; border: 1px solid #d8dbe0; border-radius: 8px; padding: 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px">
+      <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #636f83">Recent on this oven</span>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+        <sc-for list="{{people}}" as="u" hint-placeholder-count="4">
+          <button type="button" onClick="{{u.pick}}" aria-pressed="{{u.pressed}}" style="height: 88px; box-sizing: border-box; border: {{u.bw}} solid {{u.border}}; border-radius: 8px; background: {{u.bg}}; display: flex; align-items: center; gap: 12px; padding: 0 14px; font-family: inherit; color: #1f2937; text-align: left; cursor: pointer">
+            <span style="width: 48px; height: 48px; flex-shrink: 0; border-radius: 50%; background: {{u.avatarBg}}; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700">{{u.initials}}</span>
+            <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+              <span style="font-size: 16px; font-weight: 600">{{u.name}}</span>
+              <span style="font-size: 12px; color: #636f83; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{u.sub}}</span>
+            </span>
+          </button>
+        </sc-for>
+      </div>
+      <span style="margin-top: auto; font-size: 12px; line-height: 1.45; color: #636f83">Shows the people who logged in here in the last 30 days. Tap your name, then type your password.</span>
+    </section>
+
+    <section style="flex: 1; min-width: 0; background: #ffffff; border: 1px solid #d8dbe0; border-radius: 8px; padding: 16px 20px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; justify-content: space-between; align-items: baseline">
+        <h1 style="margin: 0; font-size: 20px; font-weight: 700; color: #3c4b64">Log in</h1>
+        <span style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #636f83"><span style="width: 8px; height: 8px; border-radius: 50%; background: #1b7a3d"></span>Use your Register account</span>
+      </div>
+      <sc-if value="{{running}}" hint-placeholder-val="{{ false }}">
+        <div role="status" style="border: 1px solid #f59e0b; background: #fffbeb; border-radius: 8px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px">
+          <span style="font-size: 16px; font-weight: 700; color: #92400e">Nobody is logged in. The run stops at 14:36 unless someone logs in.</span>
+          <span style="font-size: 13px; color: #92400e">Then the heaters go off and the belt cools the oven.</span>
+        </div>
+      </sc-if>
+      <label style="font-size: 14px; font-weight: 600" for="email">Email</label>
+      <div id="email" role="textbox" onClick="{{focusEmail}}" style="height: 52px; box-sizing: border-box; border: 2px solid {{emailBorder}}; border-radius: 6px; padding: 0 12px; display: flex; align-items: center; font-size: 17px; color: {{emailColor}}; cursor: text">{{emailText}}<span style="display: {{emailCaret}}; width: 2px; height: 24px; background: #321fdb; margin-left: 1px"></span></div>
+      <label style="font-size: 14px; font-weight: 600; margin-top: 4px" for="pw">Password</label>
+      <div id="pw" role="textbox" onClick="{{focusPw}}" style="height: 52px; box-sizing: border-box; border: 2px solid {{pwBorder}}; border-radius: 6px; padding: 0 12px; display: flex; align-items: center; font-size: 20px; letter-spacing: 0.15em; color: #1f2937; cursor: text">{{pwText}}<span style="display: {{pwCaret}}; width: 2px; height: 24px; background: #321fdb; margin-left: 1px"></span></div>
+      <div style="display: flex; align-items: center; gap: 14px; margin-top: 6px">
+        <sc-if value="{{canLogIn}}" hint-placeholder-val="{{ false }}">
+          <a href="Idle.dc.html" style="height: 56px; width: 220px; box-sizing: border-box; border-radius: 8px; background: #321fdb; color: #ffffff; font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: center; text-decoration: none">Log in</a>
+        </sc-if>
+        <sc-if value="{{cannotLogIn}}" hint-placeholder-val="{{ true }}">
+          <button type="button" onClick="{{tryLogIn}}" style="height: 56px; width: 220px; border: 0; border-radius: 8px; background: #321fdb; color: #ffffff; font-size: 17px; font-weight: 700; font-family: inherit; opacity: 0.55">Log in</button>
+        </sc-if>
+        <span style="font-size: 14px; font-weight: 600; color: #b91c1c">{{error}}</span>
+      </div>
+    </section>
+  </div>
+
+  <!-- On-screen keyboard: Chromium in kiosk mode has none of its own -->
+  <div style="height: 288px; flex-shrink: 0; background: #d1d5db; padding: 12px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px">
+    <sc-for list="{{rows}}" as="row" hint-placeholder-count="4">
+      <div style="display: flex; gap: 8px; height: 60px">
+        <sc-for list="{{row.keys}}" as="k" hint-placeholder-count="11">
+          <button type="button" onClick="{{k.press}}" aria-label="{{k.aria}}" style="flex: {{k.flex}}; min-width: 0; height: 60px; border: 0; border-radius: 6px; background: {{k.bg}}; color: {{k.fg}}; font-size: {{k.size}}; font-weight: 600; font-family: inherit; box-shadow: 0 1px 0 rgba(0,0,0,0.25); cursor: pointer">{{k.label}}</button>
+        </sc-for>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"running":{"editor":"enum","options":["no","yes"],"default":"no"},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const st = this.state || {};
+    const PEOPLE = [
+      { name: 'Operator Name', email: 'operator@example.com', initials: 'ON', bg: '#0e7490', sub: 'Last here today 07:12' },
+      { name: 'Second Operator', email: 'second@example.com', initials: 'SO', bg: '#7c3aed', sub: 'Last here 12 Dec' },
+      { name: 'Process Engineer', email: 'engineer@example.com', initials: 'PE', bg: '#b45309', sub: 'Last here 9 Dec' },
+      { name: 'Someone else', email: '', initials: '+', bg: '#9ca3af', sub: 'Type your email' }
+    ];
+    const who = st.who !== undefined ? st.who : 0;
+    const email = st.email !== undefined ? st.email : PEOPLE[0].email;
+    const pw = st.pw || '';
+    const field = st.field || 'pw';
+    const shift = !!st.shift, digits = !!st.digits;
+
+    const people = PEOPLE.map((p, k) => {
+      const on = k === who;
+      return { name: p.name, sub: p.sub, initials: p.initials, avatarBg: p.bg, pressed: on ? 'true' : 'false',
+        bw: on ? '2px' : '1px', border: on ? '#321fdb' : '#d8dbe0', bg: on ? '#f0eefe' : '#ffffff',
+        pick: () => this.setState({ who: k, email: p.email, pw: '', field: p.email ? 'pw' : 'email', error: '' }) };
+    });
+
+    const type = (ch) => () => {
+      const c = shift ? ch.toUpperCase() : ch;
+      if (field === 'email') this.setState({ email: email + c, shift: false, error: '' });
+      else this.setState({ pw: pw + c, shift: false, error: '' });
+    };
+    const back = () => { if (field === 'email') this.setState({ email: email.slice(0, -1) }); else this.setState({ pw: pw.slice(0, -1) }); };
+    const ok = email.includes('@') && pw.length >= 4;
+    const tryLogIn = () => this.setState({ error: !email ? 'Type your email first.' : 'Type your password first.' });
+    const key = (label, opts) => Object.assign({ label, aria: label, flex: 1, bg: '#ffffff', fg: '#1f2937', size: '20px', press: type(label) }, opts || {});
+    const letters1 = digits ? '1234567890'.split('') : 'qwertyuiop'.split('');
+    const show = (s) => shift && !digits ? s.toUpperCase() : s;
+    const rows = [
+      { keys: letters1.map((ch) => key(show(ch), { press: type(ch) })).concat([key('⌫', { aria: 'Delete', flex: 1.5, bg: '#9ca3af', fg: '#ffffff', press: back })]) },
+      { keys: 'asdfghjkl'.split('').map((ch) => key(show(ch), { press: type(ch) })).concat([key('@', { press: type('@') }), key('-', { press: type('-') })]) },
+      { keys: [key('⇧', { aria: 'Shift', flex: 1.5, bg: shift ? '#321fdb' : '#9ca3af', fg: '#ffffff', press: () => this.setState({ shift: !shift }) })]
+          .concat('zxcvbnm'.split('').map((ch) => key(show(ch), { press: type(ch) })))
+          .concat([key('.', { press: type('.') }), key('_', { press: type('_') }), key('.com', { flex: 1.5, size: '17px', press: () => this.setState(field === 'email' ? { email: email + '.com' } : { pw: pw + '.com' }) })]) },
+      { keys: [key(digits ? 'abc' : '123', { aria: digits ? 'Letters' : 'Numbers', flex: 1.5, bg: '#9ca3af', fg: '#ffffff', size: '17px', press: () => this.setState({ digits: !digits }) }),
+          key('space', { aria: 'Space', flex: 5, size: '16px', press: type(' ') }),
+          key(field === 'email' ? 'Next' : 'Log in', { flex: 2, bg: '#321fdb', fg: '#ffffff', size: '17px', press: field === 'email' ? () => this.setState({ field: 'pw' }) : (ok ? () => this.setState({ error: '' }) : tryLogIn) })] }
+    ];
+
+    const running = (this.props.running ?? 'no') === 'yes';
+    const hdr = running
+      ? { label: 'READY', bg: '#15803D', fg: '#ffffff', pill: '#15803D', weight: 700, clock: '14:31', msg: 'Nobody logged in · the run stops at 14:36' }
+      : { label: 'IDLE', bg: '#D1D5DB', fg: '#111827', pill: '#374151', weight: 500, clock: '07:58', msg: 'Log in to use the oven' };
+    return {
+      hdr, running, people, rows, error: st.error || '',
+      emailText: email || 'name@example.com', emailColor: email ? '#1f2937' : '#9ca3af',
+      pwText: '•'.repeat(pw.length),
+      emailBorder: field === 'email' ? '#321fdb' : '#b1b7c1', pwBorder: field === 'pw' ? '#321fdb' : '#b1b7c1',
+      emailCaret: field === 'email' ? 'inline-block' : 'none', pwCaret: field === 'pw' ? 'inline-block' : 'none',
+      focusEmail: () => this.setState({ field: 'email' }), focusPw: () => this.setState({ field: 'pw' }),
+      canLogIn: ok, cannotLogIn: !ok, tryLogIn
+    };
+  }
+}
+</script>
+</body>
+</html>

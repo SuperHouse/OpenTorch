@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tuning</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; background: #ebedef; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: #1f2937; font-variant-numeric: tabular-nums; display: flex; flex-direction: column">
+
+  <header style="height: 64px; flex-shrink: 0; background: {{hdr.bg}}; color: {{hdr.fg}}; display: flex; align-items: center; gap: 16px; padding: 0 20px; box-sizing: border-box">
+    <div style="display: flex; align-items: baseline; gap: 8px">
+      <span style="font-size: 20px; font-weight: 700; letter-spacing: 0.01em">OpenTorch</span>
+      <span style="font-size: 13px; opacity: 0.8">R350</span>
+    </div>
+    <span style="background: #ffffff; color: {{hdr.pill}}; padding: 6px 14px; border-radius: 999px; font-size: 14px; font-weight: 700; letter-spacing: 0.06em">{{hdr.label}}</span>
+    <div style="flex: 1; min-width: 0; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{hdr.msg}}</div>
+    <div style="display: flex; align-items: center; gap: 10px">
+      <span style="font-size: 14px; font-weight: 600">Operator Name</span>
+      <div style="width: 36px; height: 36px; border-radius: 50%; background: #0e7490; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700">ON</div>
+    </div>
+    <span style="font-size: 16px; font-weight: 600">15:10</span>
+  </header>
+
+  <div style="flex: 1; display: flex; gap: 16px; padding: 16px; box-sizing: border-box; min-height: 0">
+
+    <!-- Left: controls -->
+    <div style="width: 380px; flex-shrink: 0; display: flex; flex-direction: column; gap: 10px">
+      <button type="button" style="height: 96px; flex-shrink: 0; border: 0; border-radius: 10px; background: #1f2937; color: #ffffff; font-family: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 8px 20px; text-align: center">
+        <span style="font-size: 24px; font-weight: 700; display: flex; align-items: center; gap: 10px"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><rect x="1" y="1" width="16" height="16" rx="2" fill="currentColor"></rect></svg>Stop heating</span>
+        <span style="font-size: 14px; line-height: 1.3">Heaters off now. The draft is kept.</span>
+      </button>
+
+      <section style="background: #ffffff; border: 1px solid #d8dbe0; border-radius: 8px; padding: 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline">
+          <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #636f83">Draft</span>
+          <span style="font-size: 12px; color: #636f83">From Trial 1, v3</span>
+        </div>
+        <span style="font-size: 20px; font-weight: 700">Rev {{rev}} on the oven</span>
+        <span style="font-size: 13px; color: #636f83; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{revNote}}</span>
+        <div style="display: flex; gap: 8px; margin-top: 10px">
+          <button type="button" style="flex: 1; height: 52px; border: 0; border-radius: 6px; background: #321fdb; color: #ffffff; font-size: 15px; font-weight: 600; font-family: inherit">Save as version</button>
+          <button type="button" style="height: 52px; padding: 0 16px; border: 1px solid #b1b7c1; border-radius: 6px; background: #ffffff; color: #3c4b64; font-size: 15px; font-weight: 600; font-family: inherit">Discard draft</button>
+        </div>
+        <span style="font-size: 12px; color: #636f83; margin-top: 4px">Saving uploads it to Register as Trial 1, v4.</span>
+      </section>
+
+      <section style="background: #ffffff; border: 1px solid #d8dbe0; border-radius: 8px; padding: 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px">
+        <div style="height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 8px">
+          <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #636f83">Probes</span>
+          <span style="display: flex; align-items: center; gap: 10px">
+            <span style="display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: #b91c1c"><span style="width: 10px; height: 10px; border-radius: 50%; background: #b91c1c"></span>Pass 3 · 2:30</span>
+            <button type="button" style="height: 52px; padding: 0 14px; border: 1px solid #b1b7c1; border-radius: 6px; background: #ffffff; color: #3c4b64; font-size: 14px; font-weight: 600; font-family: inherit">End pass</button>
+          </span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+          <sc-for list="{{probes}}" as="p" hint-placeholder-count="4">
+            <div style="display: flex; flex-direction: column; gap: 2px">
+              <span style="font-size: 12px; color: #636f83">{{p.label}}</span>
+              <span style="font-size: 18px; font-weight: 600; color: {{p.color}}">{{p.value}}</span>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+
+      <section style="flex: 1; min-height: 0; background: #ffffff; border: 1px solid #d8dbe0; border-radius: 8px; padding: 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px">
+        <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #636f83">Passes in this draft</span>
+        <sc-for list="{{passes}}" as="q" hint-placeholder-count="3">
+          <div style="min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid #e4e7eb; padding-top: 6px">
+            <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+              <span style="font-size: 14px; font-weight: 600">{{q.title}}</span>
+              <span style="font-size: 13px; color: {{q.color}}">{{q.result}}</span>
+            </div>
+            <sc-if value="{{q.done}}" hint-placeholder-val="{{ true }}">
+              <a href="Calibration.dc.html" style="height: 52px; box-sizing: border-box; padding: 0 12px; border: 1px solid #b1b7c1; border-radius: 6px; color: #3c4b64; font-size: 13px; font-weight: 600; display: flex; align-items: center; text-decoration: none">Report</a>
+            </sc-if>
+          </div>
+        </sc-for>
+      </section>
+    </div>
+
+    <!-- Right: the oven -->
+    <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+
+      <section style="background: #ffffff; border: 1px solid #d8dbe0; border-radius: 8px; padding: 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline">
+          <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #636f83">Zones · tap one to change its SV</span>
+          <span style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #636f83"><span style="width: 10px; height: 10px; border-radius: 3px; background: #7c3aed"></span>Changed, not applied</span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px">
+          <sc-for list="{{zones}}" as="z" hint-placeholder-count="12">
+            <button type="button" onClick="{{z.pick}}" aria-pressed="{{z.pressed}}" style="grid-column: {{z.span}}; height: 78px; box-sizing: border-box; border: {{z.bw}} solid {{z.border}}; box-shadow: {{z.ring}}; border-radius: 6px; background: {{z.bg}}; padding: 6px 8px; display: flex; flex-direction: column; justify-content: space-between; text-align: left; font-family: inherit; color: #1f2937; cursor: pointer">
+              <span style="font-size: 11px; color: #636f83">{{z.name}}</span>
+              <span style="font-size: 22px; font-weight: 700; line-height: 1">{{z.pv}}<span style="font-size: 13px; font-weight: 600"> °C</span></span>
+              <span style="font-size: 12px; font-weight: {{z.svWeight}}; color: {{z.svColor}}">{{z.svText}}</span>
+            </button>
+          </sc-for>
+        </div>
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; border-top: 1px solid #e4e7eb; padding-top: 10px">
+          <div style="display: flex; align-items: center; gap: 12px">
+            <div style="width: 132px; display: flex; flex-direction: column; gap: 2px">
+              <span style="font-size: 15px; font-weight: 700">{{ed.name}}</span>
+              <span style="font-size: 12px; color: #636f83">{{ed.trip}}</span>
+            </div>
+            <button type="button" onClick="{{ed.m5}}" style="width: 52px; height: 52px; border: 1px solid #b1b7c1; border-radius: 6px; background: #ffffff; color: #3c4b64; font-size: 15px; font-weight: 700; font-family: inherit">−5</button>
+            <button type="button" onClick="{{ed.m1}}" style="width: 52px; height: 52px; border: 1px solid #b1b7c1; border-radius: 6px; background: #ffffff; color: #3c4b64; font-size: 15px; font-weight: 700; font-family: inherit">−1</button>
+            <span style="width: 92px; text-align: center; font-size: 26px; font-weight: 700; color: {{ed.color}}">{{ed.sv}} °C</span>
+            <button type="button" onClick="{{ed.p1}}" style="width: 52px; height: 52px; border: 1px solid #b1b7c1; border-radius: 6px; background: #ffffff; color: #3c4b64; font-size: 15px; font-weight: 700; font-family: inherit">+1</button>
+            <button type="button" onClick="{{ed.p5}}" style="width: 52px; height: 52px; border: 1px solid #b1b7c1; border-radius: 6px; background: #ffffff; color: #3c4b64; font-size: 15px; font-weight: 700; font-family: inherit">+5</button>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px">
+            <span style="font-size: 15px; font-weight: 700">Belt</span>
+            <button type="button" onClick="{{beltDown}}" style="width: 52px; height: 52px; border: 1px solid #b1b7c1; border-radius: 6px; background: #ffffff; color: #3c4b64; font-size: 15px; font-weight: 700; font-family: inherit">−0.1</button>
+            <span style="width: 92px; text-align: center; font-size: 22px; font-weight: 700; color: {{beltColor}}">{{beltText}} Hz</span>
+            <button type="button" onClick="{{beltUp}}" style="width: 52px; height: 52px; border: 1px solid #b1b7c1; border-radius: 6px; background: #ffffff; color: #3c4b64; font-size: 15px; font-weight: 700; font-family: inherit">+0.1</button>
+          </div>
+        </div>
+      </section>
+
+      <section style="flex: 1; min-height: 0; background: #ffffff; border: 1px solid #d8dbe0; border-radius: 8px; padding: 12px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px">
+        <div style="display: flex; align-items: center; gap: 18px; font-size: 12px; color: #636f83">
+          <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase">Zone temperatures</span>
+          <span style="display: flex; align-items: center; gap: 6px"><span style="width: 18px; height: 0; border-top: 2px dashed #3c4b64"></span>{{selLabel}} SV</span>
+          <span style="display: flex; align-items: center; gap: 6px"><span style="width: 2px; height: 12px; background: #7c3aed"></span>Revision applied</span>
+          <span style="display: flex; align-items: center; gap: 6px"><span style="width: 16px; height: 10px; background: rgba(17, 24, 39, 0.08)"></span>Probe pass</span>
+          <span style="display: flex; align-items: center; gap: 6px"><span style="width: 18px; height: 3px; background: #111827"></span>Probe T1 (board)</span>
+        </div>
+        <svg width="820" height="214" viewBox="0 0 820 214" role="img" aria-label="Zone temperatures over the draft run, with revision changes and probe passes">
+          <sc-for list="{{passBands}}" as="b" hint-placeholder-count="3">
+            <rect x="{{b.x}}" y="8" width="{{b.w}}" height="180" fill="#111827" fill-opacity="0.07"></rect>
+            <text x="{{b.cx}}" y="22" text-anchor="middle" font-size="11" fill="#636f83">{{b.label}}</text>
+          </sc-for>
+          <sc-for list="{{yTicks}}" as="g" hint-placeholder-count="6">
+            <line x1="44" x2="812" y1="{{g.y}}" y2="{{g.y}}" stroke="#ebedef" stroke-width="1"></line>
+            <text x="38" y="{{g.ly}}" text-anchor="end" font-size="11" fill="#636f83">{{g.label}}</text>
+          </sc-for>
+          <sc-for list="{{xTicks}}" as="g" hint-placeholder-count="7">
+            <text x="{{g.x}}" y="206" text-anchor="middle" font-size="11" fill="#636f83">{{g.label}}</text>
+          </sc-for>
+          <sc-for list="{{lines}}" as="l" hint-placeholder-count="12">
+            <polyline points="{{l.pts}}" fill="none" stroke="{{l.color}}" stroke-width="{{l.w}}" stroke-opacity="{{l.op}}" stroke-linejoin="round"></polyline>
+          </sc-for>
+          <sc-for list="{{probeLines}}" as="pl" hint-placeholder-count="3">
+            <polyline points="{{pl.pts}}" fill="none" stroke="#111827" stroke-width="2.5" stroke-linejoin="round"></polyline>
+          </sc-for>
+          <polyline points="{{svPts}}" fill="none" stroke="#3c4b64" stroke-width="1.5" stroke-dasharray="5 4"></polyline>
+          <sc-for list="{{revMarks}}" as="m" hint-placeholder-count="2">
+            <line x1="{{m.x}}" x2="{{m.x}}" y1="8" y2="188" stroke="#7c3aed" stroke-width="2"></line>
+            <text x="{{m.tx}}" y="38" font-size="11" font-weight="700" fill="#7c3aed">{{m.label}}</text>
+          </sc-for>
+        </svg>
+      </section>
+
+      <section style="height: 80px; flex-shrink: 0; background: {{bar.bg}}; border: 1px solid {{bar.border}}; border-radius: 8px; padding: 0 14px 0 16px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 16px">
+        <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+          <span style="font-size: 15px; font-weight: 700; color: {{bar.fg}}">{{bar.title}}</span>
+          <span style="font-size: 13px; color: #636f83; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{bar.detail}}</span>
+        </div>
+        <div style="display: flex; gap: 8px; flex-shrink: 0">
+          <button type="button" onClick="{{undo}}" aria-disabled="{{bar.off}}" style="height: 52px; padding: 0 18px; border: 1px solid #b1b7c1; border-radius: 6px; background: #ffffff; color: #3c4b64; font-size: 15px; font-weight: 600; font-family: inherit; opacity: {{bar.op}}">Undo changes</button>
+          <button type="button" onClick="{{apply}}" aria-disabled="{{bar.off}}" style="height: 52px; padding: 0 22px; border: 0; border-radius: 6px; background: #7c3aed; color: #ffffff; font-size: 15px; font-weight: 700; font-family: inherit; opacity: {{bar.op}}">Apply as rev {{nextRev}}</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const st = this.state || {};
+    const BASE = [180, 180, 175, 175, 170, 170, 170, 170, 160, 160, 255, 260];
+    // Revisions applied during this run: [minute, svs]. Rev 1 at heat-on.
+    const REV2 = BASE.slice(); REV2[8] = 165; REV2[9] = 165;
+    const REV3 = REV2.slice(); REV3[10] = 250;
+    const revs = st.revs || [[0, BASE], [12, REV2], [22, REV3]];
+    const applied = revs[revs.length - 1][1];
+    const rev = revs.length;
+    const belt = st.belt !== undefined ? st.belt : 6.0;
+    const pend = st.pend || { 12: 255 };
+    const beltPend = st.beltPend !== undefined ? st.beltPend : 6.1;
+    const sel = st.sel !== undefined ? st.sel : 12;
+    const now = 30;
+
+    const NB = { 1: [2, 3, 4], 2: [1, 3, 4], 3: [1, 2, 4, 5, 6], 4: [1, 2, 3, 5, 6], 5: [3, 4, 6, 7, 8], 6: [3, 4, 5, 7, 8], 7: [5, 6, 8, 9, 10], 8: [5, 6, 7, 9, 10], 9: [7, 8, 10, 11, 12], 10: [7, 8, 9, 11], 11: [9, 10, 12], 12: [9, 11] };
+    const POS = { 1: 'T1', 3: 'T2', 5: 'T3', 7: 'T4', 9: 'Conv.', 2: 'B1', 4: 'B2', 6: 'B3', 8: 'B4', 10: 'B5', 11: 'B6', 12: 'B7' };
+    const ORDER = [1, 3, 5, 7, 9, 2, 4, 6, 8, 10, 11, 12];
+    const COLORS = ['#C2410C', '#0369A1', '#B45309', '#0F766E', '#BE185D', '#4D7C0F', '#7C2D12', '#1D4ED8', '#A16207', '#047857', '#9F1239', '#6D28D9'];
+    const TAU = [1.8, 1.7, 1.9, 1.8, 2.0, 1.8, 2.0, 1.9, 1.4, 1.8, 2.1, 2.2];
+    const newSv = (n) => pend[n] !== undefined ? pend[n] : applied[n - 1];
+    const trip = (n, svOf) => Math.max(svOf(n), ...NB[n].map(svOf)) + 20;
+
+    // Simulated PVs: first order toward the SV in force at each moment.
+    const svAt = (i, t) => { let v = revs[0][1][i]; for (const r of revs) if (r[0] <= t) v = r[1][i]; return v; };
+    const series = BASE.map((_, i) => {
+      let T = 25; const pts = [];
+      for (let t = 0; t <= now + 1e-9; t += 0.25) { pts.push([t, T]); T += (svAt(i, t) - T) * 0.25 / TAU[i] * (T < svAt(i, t) ? 1 : 0.35); }
+      return pts;
+    });
+    const pvNow = series.map((s) => Math.round(s[s.length - 1][1]));
+
+    const L = 44, pw = 768, T0 = 8, ph = 180;
+    const X = (t) => (L + pw * t / 30).toFixed(1);
+    const Y = (v) => (T0 + ph * (1 - v / 300)).toFixed(1);
+
+    const zones = ORDER.map((n) => {
+      const on = sel === n, changed = pend[n] !== undefined;
+      return {
+        name: 'Z' + n + ' · ' + POS[n], pv: pvNow[n - 1], span: n === 9 ? 'span 3' : 'span 1',
+        svText: changed ? 'SV ' + applied[n - 1] + ' → ' + pend[n] : 'SV ' + applied[n - 1],
+        svColor: changed ? '#7c3aed' : '#636f83', svWeight: changed ? 700 : 400,
+        bw: changed ? '2px' : '1px', border: changed ? '#7c3aed' : '#d8dbe0', bg: changed ? '#f5f0ff' : '#ffffff',
+        ring: on ? '0 0 0 3px #321fdb' : 'none', pressed: on ? 'true' : 'false',
+        pick: () => this.setState({ sel: n })
+      };
+    });
+
+    const step = (d) => () => {
+      const p = Object.assign({}, pend);
+      const v = Math.max(0, Math.min(280, newSv(sel) + d));
+      if (v === applied[sel - 1]) delete p[sel]; else p[sel] = v;
+      this.setState({ pend: p });
+    };
+    const tNew = trip(sel, newSv), tOld = trip(sel, (n) => applied[n - 1]);
+    const ed = {
+      name: 'Z' + sel + ' · ' + POS[sel], sv: newSv(sel), color: pend[sel] !== undefined ? '#7c3aed' : '#1f2937',
+      trip: tNew < tOld ? 'Trip ' + tOld + ' → ' + tNew + ' °C when PV is below' : 'Trip at ' + tNew + ' °C',
+      m5: step(-5), m1: step(-1), p1: step(1), p5: step(5)
+    };
+
+    const beltSet = (v) => { const r = Math.round(Math.max(3, Math.min(12, v)) * 10) / 10; this.setState({ beltPend: r === belt ? null : r }); };
+    const beltCur = beltPend !== null ? beltPend : belt;
+    const changes = Object.keys(pend).map(Number).sort((a, b) => a - b).map((n) => 'Z' + n + ' ' + applied[n - 1] + ' → ' + pend[n]);
+    if (beltPend !== null) changes.push('belt ' + belt.toFixed(2) + ' → ' + beltPend.toFixed(2) + ' Hz');
+    const has = changes.length > 0;
+    const bar = has
+      ? { bg: '#f5f0ff', border: '#c4b5fd', fg: '#5b21b6', title: changes.length + (changes.length === 1 ? ' change' : ' changes') + ' not applied', detail: changes.join(' · '), off: 'false', op: 1 }
+      : { bg: '#ffffff', border: '#d8dbe0', fg: '#1f2937', title: 'No changes waiting', detail: 'Rev ' + rev + ' is on the oven.', off: 'true', op: 0.45 };
+
+    const lastRev = revs[revs.length - 1];
+    const diff = rev > 1 ? lastRev[1].map((v, i) => v !== revs[rev - 2][1][i] ? 'Z' + (i + 1) + ' ' + revs[rev - 2][1][i] + ' → ' + v : null).filter(Boolean) : [];
+    const minuteClock = (m) => { const t = 14 * 60 + 40 + Math.round(m); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+
+    // Probe T1 during each pass: the board follows the target curve (offset per pass), plotted on the run's minute axis.
+    const TGT = [[0, 25], [75, 150], [165, 200], [210, 245], [270, 100]];
+    const interp = (x) => { if (x <= 0) return TGT[0][1]; for (let k = 1; k < TGT.length; k++) { const a = TGT[k - 1], b = TGT[k]; if (x <= b[0]) return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); } return TGT[TGT.length - 1][1]; };
+    const PASSES = [[8, 270, (x) => interp(x - 8)], [17, 270, (x) => interp(x) + 6 * Math.exp(-Math.pow((x - 212) / 28, 2))], [27.5, 150, (x) => interp(x)]];
+    const probeLines = PASSES.map(([t0, dur, f]) => { const pts = []; for (let x = 0; x <= dur; x += 5) pts.push(X(t0 + x / 60) + ',' + Y(f(x))); return { pts: pts.join(' ') }; });
+    const probeNow = Math.round(interp(150));
+    const i = sel - 1;
+    const svPts = []; for (let t = 0; t <= now; t += 0.25) svPts.push(X(t) + ',' + Y(svAt(i, t)));
+
+    const settling = revs.length > 3;
+    const hdr = settling
+      ? { label: 'HEATING', bg: '#F97316', fg: '#111827', pill: '#C2410C', msg: 'Tuning AIM M8 SAC305, Trial 1 draft · settling after rev ' + rev + ', do not record a pass yet' }
+      : { label: 'READY', bg: '#15803D', fg: '#ffffff', pill: '#15803D', msg: 'Tuning AIM M8 SAC305, Trial 1 draft · rev ' + rev + ' settled, ready for a probe pass' };
+    return {
+      hdr, rev, nextRev: rev + 1,
+      revNote: 'Applied ' + minuteClock(lastRev[0]) + (diff.length ? ' · ' + diff.join(', ') : ''),
+      probeLines, probes: [{ label: 'T1', value: probeNow + ' °C', color: '#1f2937' }, { label: 'T2', value: 'Open', color: '#636f83' }, { label: 'T3', value: 'Open', color: '#636f83' }, { label: 'T4', value: 'Open', color: '#636f83' }],
+      passes: [
+        { title: 'Pass 3 · rev 3', result: 'Recording, board in the oven', color: '#b91c1c', done: false },
+        { title: 'Pass 2 · rev 2', result: '5 of 6 in window · peak 251 °C, high', color: '#b45309', done: true },
+        { title: 'Pass 1 · rev 1', result: '5 of 6 in window · soak 8 s long', color: '#b45309', done: true }
+      ],
+      zones, ed, bar, selLabel: 'Z' + sel,
+      beltText: beltCur.toFixed(2), beltColor: beltPend !== null ? '#7c3aed' : '#1f2937',
+      beltDown: () => beltSet(beltCur - 0.1), beltUp: () => beltSet(beltCur + 0.1),
+      undo: () => { if (has) this.setState({ pend: {}, beltPend: null }); },
+      apply: () => {
+        if (!has) return;
+        const next = applied.map((v, k) => pend[k + 1] !== undefined ? pend[k + 1] : v);
+        this.setState({ revs: revs.concat([[Math.min(now, lastRev[0] + 4), next]]), pend: {}, beltPend: null, belt: beltCur });
+      },
+      lines: series.map((s, k) => ({ pts: s.map((p) => X(p[0]) + ',' + Y(p[1])).join(' '), color: COLORS[k], w: k === i ? 3 : 1.5, op: k === i ? 1 : 0.3 })),
+      svPts: svPts.join(' '),
+      revMarks: revs.slice(1).map((r, k) => ({ x: X(r[0]), tx: (Number(X(r[0])) + 5).toFixed(1), label: 'Rev ' + (k + 2) })),
+      passBands: [[8, 13, 'Pass 1'], [17, 22, 'Pass 2'], [27.5, 30, 'Pass 3']].map((b) => ({ x: X(b[0]), w: (Number(X(b[1])) - Number(X(b[0]))).toFixed(1), cx: ((Number(X(b[0])) + Number(X(b[1]))) / 2).toFixed(1), label: b[2] })),
+      yTicks: [0, 50, 100, 150, 200, 250, 300].map((v) => ({ y: Y(v), ly: (Number(Y(v)) + 4).toFixed(1), label: v === 300 ? '300 °C' : String(v) })),
+      xTicks: [0, 5, 10, 15, 20, 25, 30].map((t) => ({ x: X(t), label: t === 30 ? '30 min' : String(t) }))
+    };
+  }
+}
+</script>
+</body>
+</html>

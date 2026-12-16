@@ -1,0 +1,182 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-13T10:00:00Z"
+  },
+  "title": "OpenTorch operator view",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 4080,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "READY: load boards (Z11 selected, probe pass recording)",
+      "is_interactive": true
+    },
+    "Cooling.dc.html": {
+      "x": 5440,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "COOLING: after Stop, belt cooling",
+      "is_interactive": true
+    },
+    "Fault.dc.html": {
+      "x": 6800,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "FAULT: zone 7 lost",
+      "is_interactive": true
+    },
+    "Dark.dc.html": {
+      "x": 8160,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "READY in dark mode",
+      "is_interactive": true
+    },
+    "Calibration.dc.html": {
+      "x": 0,
+      "y": 1400,
+      "w": 1280,
+      "h": 800,
+      "title": "Probe calibration: pass against target profile"
+    },
+    "WallDisplay.dc.html": {
+      "x": 1360,
+      "y": 1400,
+      "w": 1920,
+      "h": 1080,
+      "title": "View-only wall display (1920 × 1080)"
+    },
+    "Profiles.dc.html": {
+      "x": 3360,
+      "y": 1400,
+      "w": 1280,
+      "h": 800,
+      "title": "Profiles: synced from Register (tap a profile)",
+      "is_interactive": true
+    },
+    "Tuning.dc.html": {
+      "x": 4720,
+      "y": 1400,
+      "w": 1280,
+      "h": 800,
+      "title": "Tuning: draft run, SV changes while hot (tap a zone, step, apply)",
+      "is_interactive": true
+    },
+    "History.dc.html": {
+      "x": 6080,
+      "y": 1400,
+      "w": 1280,
+      "h": 800,
+      "title": "Run history (tap a run, use the filters)",
+      "is_interactive": true
+    },
+    "Off.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "OFF: no power, press Start on the oven",
+      "is_interactive": true
+    },
+    "Settings.dc.html": {
+      "x": 7440,
+      "y": 1400,
+      "w": 1280,
+      "h": 800,
+      "title": "Settings: oven settings, read-only safety limits and system",
+      "is_interactive": true
+    },
+    "Idle.dc.html": {
+      "w": 1280,
+      "h": 800,
+      "is_interactive": true,
+      "x": 1360,
+      "y": 0,
+      "title": "IDLE: heaters off, profile selected"
+    },
+    "Heating.dc.html": {
+      "w": 1280,
+      "h": 800,
+      "is_interactive": true,
+      "x": 2720,
+      "y": 0,
+      "title": "HEATING: not at setpoint yet, ready in about 7 min"
+    },
+    "Login.dc.html": {
+      "x": 8800,
+      "y": 1400,
+      "w": 1280,
+      "h": 800,
+      "title": "Log in: recent operators, on-screen keyboard (type on it)",
+      "is_interactive": true
+    },
+    "LoginRunning.dc.html": {
+      "x": 10160,
+      "y": 1400,
+      "w": 1280,
+      "h": 800,
+      "title": "Log in during a run: nobody logged in, run stops at 14:36",
+      "is_interactive": true
+    }
+  },
+  "order": [
+    "Off.dc.html",
+    "Idle.dc.html",
+    "Heating.dc.html",
+    "Main.dc.html",
+    "Cooling.dc.html",
+    "Fault.dc.html",
+    "Dark.dc.html",
+    "Profiles.dc.html",
+    "Tuning.dc.html",
+    "History.dc.html",
+    "Settings.dc.html",
+    "Login.dc.html",
+    "LoginRunning.dc.html",
+    "Calibration.dc.html",
+    "WallDisplay.dc.html"
+  ],
+  "notes": {
+    "title": {
+      "x": 0,
+      "y": -300,
+      "text": "Operator view (kiosk, 1280 × 800 touchscreen)",
+      "kind": "title1",
+      "maxW": 9440
+    },
+    "title2": {
+      "x": 0,
+      "y": 1100,
+      "text": "Profiles, tuning, run history, settings, log in, probe calibration and wall display",
+      "kind": "title1",
+      "maxW": 11440
+    },
+    "assumptions": {
+      "x": 9520,
+      "y": 0,
+      "w": 620,
+      "size": "m",
+      "fill": "orange",
+      "text": "Assumptions\n• Drawn at the 1280 × 800 CSS reference size. The oven display (1920 × 1200, 16:10) runs Chromium kiosk at scale 1.5. Small controls are at least 52 px. Wall display: 1920 × 1080 TV.\n• Layout and neutral colours from CoreUI (Testomatic look). State colours fill the whole header: OFF dark grey, IDLE light grey, HEATING orange, READY green, COOLING yellow, FAULT red. Buttons never use a state colour: Start is primary purple-blue, Stop and Acknowledge near-black.\n• Zone tiles laid out like the oven (media/zone-positions.svg).\n• Sample values: SVs from profiles/aim-m8-sac305.toml; target profile points invented to fit the AIM M8 window. Sample run in the afternoon so the 24-hour clock is clear. Belt in Hz only (mm/min calibration still open).\n• Main draws the four states and both themes; the other operator artboards reuse it with different settings. Tiles are clickable in every one.\n• Profiles screen: the SnBi58 profile and all R350 settings other than trial 1 are invented sample data.\n• Tuning screen: revisions, passes and PVs are invented sample data; PVs follow a simple first-order model.\n• Run history: all runs, results and upload states are invented sample data."
+    },
+    "decisions": {
+      "x": 10220,
+      "y": 0,
+      "w": 620,
+      "size": "m",
+      "fill": "blue",
+      "text": "Decided (2026-12-13)\n• Tap a zone to select it: ring on the tile, its line stands out, its SV dashed on the chart, details in the chart header. Tap again to clear.\n• Chart events: setpoint reached, cool-down began, fault.\n• Probe pass recorded from this screen; the report opens on the Calibration screen.\n• Operator name + avatar as in Register. Dark mode saved per user (moon button).\n• A profile has two parts: the paste profile (target curve from the paste datasheet, the same for any oven) and the oven settings for one oven model (zone SVs, belt speed).\n• Clock in 24-hour time. No idle-shutdown countdown on screen.\n• View-only wall display: no controls, and it does not count as an open UI for the heartbeat.\n• Profile settings: several named sets per paste and oven model; sets with no probe pass may be run.\n• Tuning on the oven: drafts with numbered revisions; SVs and belt can be changed during a draft run; a lowered trip limit takes effect once the PV is below it (safety rule 12).\n• No device answering while not heating (at power-on or after the idle timer) shows OVEN OFF and \"Press Start on the oven. The oven has no power until the green button is pressed.\" in place of the Start button. One message for every case. READY returns when the devices answer.\n• Six oven states, one word each: OFF, IDLE, HEATING (not yet settled), READY (load boards), COOLING, FAULT. READY = every zone within ±5 °C of its SV for 3 min; left at ±15 °C for 1 min. Restart allowed from COOLING. Chime on READY and on a fault, switched in Settings.\n• State colours as above, used only for the state.\n\nOpen\n• Zone detail beyond the chart header: PID values on an engineering page on the LAN?"
+    }
+  },
+  "designSystems": []
+}

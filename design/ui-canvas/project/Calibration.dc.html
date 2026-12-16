@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Probe calibration</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.rt { border-collapse: separate; border-spacing: 0; overflow: clip; }
+.rt th, .rt td { border-bottom: 1px solid #e4e7eb; }
+.rt tbody tr:last-child td, .rt tbody tr:last-child th { border-bottom: 0; }
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; background: #ebedef; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: #1f2937; font-variant-numeric: tabular-nums; display: flex; flex-direction: column">
+
+  <header style="height: 64px; flex-shrink: 0; background: #FACC15; color: #111827; display: flex; align-items: center; gap: 16px; padding: 0 20px; box-sizing: border-box">
+    <div style="display: flex; align-items: baseline; gap: 8px">
+      <span style="font-size: 20px; font-weight: 700; letter-spacing: 0.01em">OpenTorch</span>
+      <span style="font-size: 13px; opacity: 0.8">R350</span>
+    </div>
+    <span style="background: #ffffff; color: #854D0E; padding: 6px 14px; border-radius: 999px; font-size: 14px; font-weight: 700; letter-spacing: 0.06em">COOLING</span>
+    <div style="flex: 1; min-width: 0; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Probe calibration · AIM M8 SAC305 · R350 settings trial 1</div>
+    <div style="display: flex; align-items: center; gap: 10px">
+      <span style="font-size: 14px; font-weight: 600">Operator Name</span>
+      <div style="width: 36px; height: 36px; border-radius: 50%; background: #0e7490; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700">ON</div>
+    </div>
+    <span style="font-size: 16px; font-weight: 600">14:36</span>
+  </header>
+
+  <div style="flex: 1; display: flex; gap: 16px; padding: 16px; box-sizing: border-box; min-height: 0">
+
+    <section style="width: 852px; background: #ffffff; border: 1px solid #d8dbe0; border-radius: 8px; padding: 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px">
+      <div style="height: 52px; display: flex; align-items: center; gap: 16px">
+        <a href="Cooling.dc.html" style="height: 52px; box-sizing: border-box; padding: 0 14px; border: 1px solid #b1b7c1; border-radius: 6px; color: #3c4b64; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 6px; text-decoration: none">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg>
+          Operator view
+        </a>
+        <h1 style="margin: 0; font-size: 18px; font-weight: 700; color: #3c4b64">Pass 3: board temperature against the target profile</h1>
+      </div>
+      <div style="height: 52px; display: flex; align-items: center; justify-content: space-between">
+        <div style="display: flex; align-items: center; gap: 18px; font-size: 13px; color: #636f83">
+          <span style="display: flex; align-items: center; gap: 6px"><span style="width: 18px; height: 0; border-top: 3px dashed #C2410C"></span>Target</span>
+          <span style="display: flex; align-items: center; gap: 6px"><span style="width: 18px; height: 4px; background: #111827"></span>Probe T1</span>
+          <span style="display: flex; align-items: center; gap: 6px"><span style="width: 18px; height: 10px; background: rgba(194, 65, 12, 0.14)"></span>Peak window</span>
+          <span>Time from board entry</span>
+        </div>
+        <div style="display: flex; gap: 8px" role="group" aria-label="Probes shown">
+          <button type="button" aria-pressed="true" style="height: 52px; min-width: 52px; border: 0; border-radius: 6px; background: #111827; color: #ffffff; font-size: 14px; font-weight: 700; font-family: inherit">T1</button>
+          <button type="button" disabled style="height: 52px; min-width: 52px; border: 1px solid #d8dbe0; border-radius: 6px; background: #ffffff; color: #636f83; font-size: 14px; font-family: inherit">T2</button>
+          <button type="button" disabled style="height: 52px; min-width: 52px; border: 1px solid #d8dbe0; border-radius: 6px; background: #ffffff; color: #636f83; font-size: 14px; font-family: inherit">T3</button>
+          <button type="button" disabled style="height: 52px; min-width: 52px; border: 1px solid #d8dbe0; border-radius: 6px; background: #ffffff; color: #636f83; font-size: 14px; font-family: inherit">T4</button>
+        </div>
+      </div>
+      <svg width="820" height="552" viewBox="0 0 820 568" role="img" aria-label="Probe T1 temperature against the target reflow profile">
+        <sc-for list="{{phases}}" as="p" hint-placeholder-count="4">
+          <rect x="{{p.x}}" y="28" width="{{p.w}}" height="512" fill="#321fdb" fill-opacity="{{p.op}}"></rect>
+          <text x="{{p.cx}}" y="18" text-anchor="middle" font-size="13" font-weight="700" fill="#3c4b64">{{p.label}}</text>
+        </sc-for>
+        <sc-for list="{{yTicks}}" as="g" hint-placeholder-count="6">
+          <line x1="48" x2="804" y1="{{g.y}}" y2="{{g.y}}" stroke="#e4e7eb" stroke-width="1"></line>
+          <text x="40" y="{{g.ly}}" text-anchor="end" font-size="12" fill="#636f83">{{g.label}}</text>
+        </sc-for>
+        <sc-for list="{{xTicks}}" as="g" hint-placeholder-count="12">
+          <text x="{{g.x}}" y="560" text-anchor="middle" font-size="12" fill="#636f83">{{g.label}}</text>
+        </sc-for>
+        <rect x="48" y="{{peakBand.y}}" width="756" height="{{peakBand.h}}" fill="#C2410C" fill-opacity="0.14"></rect>
+        <line x1="48" x2="804" y1="{{liqY}}" y2="{{liqY}}" stroke="#636f83" stroke-width="1.2" stroke-dasharray="3 4"></line>
+        <text x="798" y="{{liqLabelY}}" text-anchor="end" font-size="12" fill="#636f83">Liquidus 217 °C</text>
+        <polyline points="{{targetPoints}}" fill="none" stroke="#C2410C" stroke-width="2.5" stroke-dasharray="8 6" stroke-linejoin="round"></polyline>
+        <polyline points="{{probePoints}}" fill="none" stroke="#111827" stroke-width="3" stroke-linejoin="round"></polyline>
+        <circle cx="{{peak.x}}" cy="{{peak.y}}" r="5" fill="#111827"></circle>
+        <text x="{{peak.lx}}" y="{{peak.ly}}" font-size="13" font-weight="700" fill="#111827">Peak {{peak.v}} °C</text>
+      </svg>
+    </section>
+
+    <div style="width: 380px; display: flex; flex-direction: column; gap: 12px">
+      <section style="background: #ffffff; border: 1px solid #d8dbe0; border-radius: 8px; padding: 16px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 8px">
+        <button type="button" aria-label="Previous pass" style="width: 52px; height: 52px; border: 1px solid #b1b7c1; border-radius: 6px; background: #ffffff; color: #3c4b64; display: flex; align-items: center; justify-content: center; padding: 0">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+        </button>
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 2px">
+          <span style="font-size: 16px; font-weight: 700">Pass 3 of 3</span>
+          <span style="font-size: 13px; color: #636f83">Board entered 14:28 · belt 6.00 Hz</span>
+        </div>
+        <button type="button" disabled aria-label="Next pass" style="width: 52px; height: 52px; border: 1px solid #d8dbe0; border-radius: 6px; background: #ffffff; color: #b1b7c1; display: flex; align-items: center; justify-content: center; padding: 0">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+        </button>
+      </section>
+
+      <section style="background: #ffffff; border: 1px solid #d8dbe0; border-radius: 8px; padding: 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px">
+        <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #636f83">Against the AIM M8 window</span>
+        <table class="rt" style="width: 100%; font-size: 13px">
+          <thead>
+            <tr>
+              <th scope="col" style="width: 36%; text-align: left; padding: 8px 4px; color: #636f83; font-weight: 600">Measure</th>
+              <th scope="col" style="width: 20%; text-align: right; padding: 8px 4px; color: #636f83; font-weight: 600">Pass 3</th>
+              <th scope="col" style="width: 26%; text-align: right; padding: 8px 4px; color: #636f83; font-weight: 600">Window</th>
+              <th scope="col" style="width: 18%; text-align: right; padding: 8px 4px; color: #636f83; font-weight: 600">Result</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row" style="text-align: left; padding: 9px 4px; font-weight: 500">Ramp (max)</th>
+              <td style="text-align: right; padding: 9px 4px; font-weight: 600">1.8 °C/s</td>
+              <td style="text-align: right; padding: 9px 4px; color: #636f83">1–3 °C/s</td>
+              <td style="text-align: right; padding: 9px 4px"><span style="font-weight: 700; color: #1b7a3d">Pass</span></td>
+            </tr>
+            <tr>
+              <th scope="row" style="text-align: left; padding: 9px 4px; font-weight: 500">Soak 150–200 °C</th>
+              <td style="text-align: right; padding: 9px 4px; font-weight: 600">98 s</td>
+              <td style="text-align: right; padding: 9px 4px; color: #636f83">30–90 s</td>
+              <td style="text-align: right; padding: 9px 4px"><span style="font-weight: 700; color: #b45309">Long</span></td>
+            </tr>
+            <tr>
+              <th scope="row" style="text-align: left; padding: 9px 4px; font-weight: 500">Above 217 °C</th>
+              <td style="text-align: right; padding: 9px 4px; font-weight: 600">40 s</td>
+              <td style="text-align: right; padding: 9px 4px; color: #636f83">30–90 s</td>
+              <td style="text-align: right; padding: 9px 4px"><span style="font-weight: 700; color: #1b7a3d">Pass</span></td>
+            </tr>
+            <tr>
+              <th scope="row" style="text-align: left; padding: 9px 4px; font-weight: 500">Peak</th>
+              <td style="text-align: right; padding: 9px 4px; font-weight: 600">242 °C</td>
+              <td style="text-align: right; padding: 9px 4px; color: #636f83">230–250 °C</td>
+              <td style="text-align: right; padding: 9px 4px"><span style="font-weight: 700; color: #1b7a3d">Pass</span></td>
+            </tr>
+            <tr>
+              <th scope="row" style="text-align: left; padding: 9px 4px; font-weight: 500">40 °C to peak</th>
+              <td style="text-align: right; padding: 9px 4px; font-weight: 600">3.4 min</td>
+              <td style="text-align: right; padding: 9px 4px; color: #636f83">3–4.5 min</td>
+              <td style="text-align: right; padding: 9px 4px"><span style="font-weight: 700; color: #1b7a3d">Pass</span></td>
+            </tr>
+            <tr>
+              <th scope="row" style="text-align: left; padding: 9px 4px; font-weight: 500">Cooling (max)</th>
+              <td style="text-align: right; padding: 9px 4px; font-weight: 600">2.6 °C/s</td>
+              <td style="text-align: right; padding: 9px 4px; color: #636f83">≤ 4 °C/s</td>
+              <td style="text-align: right; padding: 9px 4px"><span style="font-weight: 700; color: #1b7a3d">Pass</span></td>
+            </tr>
+          </tbody>
+        </table>
+        <span style="font-size: 13px; color: #636f83; line-height: 1.4">5 of 6 inside the window. The soak is 8 s too long.</span>
+      </section>
+
+      <button type="button" style="height: 52px; flex-shrink: 0; border: 0; border-radius: 8px; background: #321fdb; color: #ffffff; font-size: 16px; font-weight: 700; font-family: inherit">Save pass to Register</button>
+      <button type="button" style="height: 52px; flex-shrink: 0; border: 1px solid #b1b7c1; border-radius: 8px; background: #ffffff; color: #3c4b64; font-size: 15px; font-weight: 600; font-family: inherit">Discard pass</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const PROFILE = [[0, 25], [75, 150], [165, 200], [210, 245], [270, 100]];
+    const L = 48, pw = 756, T = 28, ph = 512;
+    const X = (s) => (L + pw * s / 330).toFixed(1);
+    const Y = (v) => (T + ph * (1 - v / 280)).toFixed(1);
+    const interp = (s) => {
+      if (s <= 0) return PROFILE[0][1];
+      for (let k = 1; k < PROFILE.length; k++) {
+        const a = PROFILE[k - 1], b = PROFILE[k];
+        if (s <= b[0]) return a[1] + (b[1] - a[1]) * (s - a[0]) / (b[0] - a[0]);
+      }
+      return PROFILE[PROFILE.length - 1][1];
+    };
+    const probeAt = (s) => interp(s - 8) + 3 * Math.sin(s / 20);
+    const pts = [];
+    let pk = { s: 0, v: 0 };
+    for (let s = 0; s <= 278; s += 2) {
+      const v = probeAt(s);
+      if (v > pk.v) pk = { s, v };
+      pts.push(X(s) + ',' + Y(v));
+    }
+    const phases = [['Heat', 0, 75], ['Soak', 75, 165], ['Spike', 165, 210], ['Cool', 210, 270]].map((p, k) => ({
+      label: p[0], x: X(p[1]), w: (Number(X(p[2])) - Number(X(p[1]))).toFixed(1),
+      cx: ((Number(X(p[1])) + Number(X(p[2]))) / 2).toFixed(1), op: k % 2 ? 0.08 : 0.04
+    }));
+    const yTicks = [0, 50, 100, 150, 200, 250].map((v) => ({ y: Y(v), ly: (Number(Y(v)) + 4).toFixed(1), label: v === 250 ? '250 °C' : String(v) }));
+    const xTicks = [];
+    for (let s = 0; s <= 330; s += 30) xTicks.push({ x: X(s), label: s === 330 ? '330 s' : String(s) });
+    return {
+      phases, yTicks, xTicks,
+      targetPoints: PROFILE.map((p) => X(p[0]) + ',' + Y(p[1])).join(' '),
+      probePoints: pts.join(' '),
+      peakBand: { y: Y(250), h: (Number(Y(230)) - Number(Y(250))).toFixed(1) },
+      liqY: Y(217), liqLabelY: (Number(Y(217)) + 16).toFixed(1),
+      peak: { x: X(pk.s), y: Y(pk.v), v: Math.round(pk.v), lx: (Number(X(pk.s)) + 10).toFixed(1), ly: (Number(Y(pk.v)) - 10).toFixed(1) }
+    };
+  }
+}
+</script>
+</body>
+</html>
