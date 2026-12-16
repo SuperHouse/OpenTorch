@@ -12,7 +12,7 @@ Current stage: **Phase 1 done** (2026-11-04). The Phase 2/3 device and superviso
 | `oven/bus.py` | `Bus`: the only code that touches the serial port. Switches 2400 8N1 (cards) ↔ 9600 7N2 (VFD) per exchange. **Read-only unless created with `read_only=False`.** |
 | `probe.py` | Phase 0 script: snapshot or timed monitor of all cards and the VFD. Read-only. |
 | `oven/devices.py` | `ZoneCard`, `SensorCard`, `Vfd`: typed reads and writes (SV and AL2 writes are read back). |
-| `oven/supervisor.py` | `Supervisor`: heating state machine (idle → heating → fault) and the safety rules (see its docstring). |
+| `oven/supervisor.py` | `Supervisor`: the six oven states (OFF, IDLE, HEATING, READY, COOLING, FAULT) and the safety rules (see its docstring). |
 | `oven/runlog.py` | CSV run log, shared by `phase1.py` and `ovenctl.py`. |
 | `profile_report.py` | Checks a probe trace from a run log against the paste's reflow window (AIM M8 / SAC305): finds each pass of the probe and reports peak, time above liquidus, 40 °C to peak, ramp, soak and cooling. No serial port needed. See "Profiling" below. |
 | `profiles/` | Profiles for `ovenctl.py heat --profile`: SV per zone and belt speed. `aim-m8-sac305.toml` is the production paste's first trial (unverified). |
@@ -67,6 +67,7 @@ If heat-off ever reports NO ACK: press the oven's red Stop.
 
 Same set-up as above. `ovenctl.py` drives the oven through the supervisor, which applies the safety rules on every poll:
 
+- **States:** the `state` column (screen and CSV) shows `off`, `idle`, `heating`, `ready`, `cooling` or `FAULT`, and each change is logged as a `STATE` event. `ready` = every zone within ±10 °C of its SV for 3 minutes; it goes back to `heating` when a zone is more than 15 °C away for 1 minute. Logs from before 2026-12-16 have `heat` for both. See "Oven states" in `../replacement-plan.md`. `--minutes` counts from heat-on, not from `ready`.
 - **Stop is final:** heat-on is sent only once per zone, at start. Nothing turns a zone back on.
 - **Zone 1 is on first and off first** (it holds the heater contactor in). If zone 1 is not in `--zones`, it runs at SV 5 as the enable only. On every stop, Z1 AL2 is set back to 0.
 - **Comms loss:** each poll tries a read twice. A zone that fails `--fail-polls` polls in a row (default 3) while heating is a fault. Single misses are only counted.

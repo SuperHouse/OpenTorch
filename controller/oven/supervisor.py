@@ -1,7 +1,20 @@
 """Supervisor: heating state machine and safety rules for the R350.
 
-States: IDLE -> HEATING -> IDLE (stop) or FAULT (a safety rule fired).
-FAULT is latched: reset() is needed before the next start().
+States (replacement-plan.md, "Oven states"):
+  OFF      no device answers and the oven is not heating: it has no power
+           until the green Start is pressed. One zone card is tried per poll;
+           when one answers, every device is read again.
+  IDLE     powered, heaters off, belt stopped.
+  HEATING  heaters on, zones not yet settled. Do not load boards.
+  READY    heaters on, every zone settled at its SV. Load boards.
+  COOLING  heaters off after a run, until every zone is below `belt_cool_pv`
+           and the belt (if the supervisor runs it) has been stopped.
+           start() is allowed, as in IDLE.
+  FAULT    a safety rule fired. Latched, also while the oven has no power:
+           reset() is needed before the next start().
+HEATING -> READY when every zone of the run is within `ready_band` of its SV
+for `ready_hold_s`; back to HEATING when a zone is outside `ready_lost_band`
+for `ready_lost_s`. The safety rules are the same in both (`heating`).
 
 Safety rules (replacement-plan.md, "Safety requirements"):
   - A stop is final. Heat-on is sent only by start(), once per zone. Polling
@@ -68,8 +81,11 @@ ZONE_NEIGHBOURS = {
 
 
 class State(Enum):
+    OFF = "off"
     IDLE = "idle"
-    HEATING = "heat"
+    HEATING = "heating"
+    READY = "ready"
+    COOLING = "cooling"
     FAULT = "FAULT"
 
 
@@ -86,6 +102,10 @@ class Limits:
     max_belt_hz: float = 15.0    # highest conveyor frequency start() accepts
     max_sv_no_belt: int = 100    # °C, highest SV start() accepts without the conveyor
     belt_cool_pv: int = 80       # °C, after heat-off the belt stops once every zone is below
+    ready_band: int = 10         # °C from SV, every zone, to become READY ...
+    ready_hold_s: float = 180    # ... for this long without a break
+    ready_lost_band: int = 15    # °C from SV, any zone, to lose READY ...
+    ready_lost_s: float = 60     # ... for this long without a break
 
 
 @contextmanager
@@ -103,7 +123,8 @@ def _no_interrupt():
 
 
 class Supervisor:
-    def __init__(self, bus, limits=None, log=None, out=print, sensors=False, vfd_every=0):
+    def __init__(self, bus, limits=None, log=None, out=print, sensors=False, vfd_every=0,
+                 clock=time.monotonic):
         """sensors: also poll T1-T4. vfd_every: read the VFD status every N
         polls (0 = never) while the supervisor is not running the belt.
         Neither can raise a fault. While it runs the belt, the VFD is read
@@ -126,7 +147,35 @@ class Supervisor:
         self.stats = {}              # device name -> Counter (see _poll)
         self.polls = 0
         self.bus_silent = False      # no device answered the last poll
+        self.clock = clock
+        self._settled_since = None   # when every zone came within ready_band
+        self._outside_since = {}     # zone number -> when it left ready_lost_band
+        self._belt_unsure = False    # the bus went silent while the belt ran
         self._warned = set()
+
+    @property
+    def heating(self):
+        """Heat is commanded on (HEATING or READY)."""
+        return self.state in (State.HEATING, State.READY)
+
+    def _set_state(self, new, why=""):
+        if new is self.state:
+            return
+        old, self.state = self.state, new
+        self.event(f"STATE {old.name} -> {new.name}" + (f": {why}" if why else ""))
+
+    def _cooled(self, zones):
+        """Every zone answered and reads below belt_cool_pv. An open
+        thermocouple reads ~1360, so it counts as hot."""
+        return bool(zones) and all(r is not None and r.pv < self.limits.belt_cool_pv
+                                   for r in zones.values())
+
+    def _heat_is_off(self, why):
+        """The state after a stop or a fault reset: COOLING, or IDLE if there
+        is nothing left to cool."""
+        cooled = self.belt is None and self._cooled(
+            {z.zone: self.last.get(z.name) for z in self.zones})
+        self._set_state(State.IDLE if cooled else State.COOLING, why)
 
     # ------------------------------------------------------------ commands
 
@@ -134,8 +183,20 @@ class Supervisor:
         """setpoints: {zone number: SV}. Zone 1 always runs (it holds the
         heater contactor in); if it is not in setpoints it gets SV ENABLE_SV
         so it does not heat. belt_hz: run the conveyor at this frequency
-        (None = leave it alone; only allowed up to max_sv_no_belt)."""
-        if self.state is not State.IDLE:
+        (None = leave it alone; only allowed up to max_sv_no_belt). Allowed
+        in IDLE and COOLING."""
+        try:
+            self._start(setpoints, belt_hz)
+        except Refused:
+            # the belt may be running now, and is stopped once the oven is cool
+            if self.state is State.IDLE and self.belt is not None:
+                self._set_state(State.COOLING, "start refused, the belt is not stopped yet")
+            raise
+
+    def _start(self, setpoints, belt_hz):
+        if self.state is State.OFF:
+            raise Refused("the oven is off: press the green Start on the oven")
+        if self.state not in (State.IDLE, State.COOLING):
             raise Refused(f"state is {self.state.value}"
                           + (f" ({self.fault}); reset first" if self.fault else ""))
         if not setpoints:
@@ -158,7 +219,9 @@ class Supervisor:
                 before[z.zone] = z.read_status(tries=self.limits.read_tries)
             except BusError:
                 raise Refused(f"{z.name} does not answer (oven not started?)") from None
-        hot = self._over_limit(before, setpoints)
+        # the limits that apply once it heats: a zone still hot from a hotter
+        # run must not start a run that trips on the first poll
+        hot = self._over_limit(before, setpoints, heating=True)
         if hot:
             raise Refused("; ".join(hot))
         enable_only = 1 not in setpoints
@@ -186,8 +249,12 @@ class Supervisor:
             + (f"; Z1 {before[1].sv}->{ENABLE_SV} (enable only)" if enable_only else "")
             + f"; Z1 AL2 = {AL2_HEAT}")
 
-        self.state = State.HEATING
+        self._set_state(State.HEATING, "start")
         self._warned.clear()
+        self._settled_since = None
+        self._outside_since.clear()
+        for st in self.stats.values():
+            st["fail_run"] = 0       # misses from before the run do not count
         try:
             self.z1.heat_on()
             for zone in sorted(setpoints):
@@ -202,9 +269,10 @@ class Supervisor:
     def stop(self, reason="stop"):
         """Heat-off to every zone, zone 1 first. Safe in any state. A fault
         stays latched."""
-        if self.state is State.HEATING:
-            self.state = State.IDLE
+        was_heating = self.heating
         self._all_off(reason)
+        if was_heating:
+            self._heat_is_off(reason)
 
     def reset(self):
         if self.state is not State.FAULT:
@@ -212,8 +280,8 @@ class Supervisor:
         if self.pending_off:
             raise Refused("heat-off still not acked by "
                           + ", ".join(z.name for z in self.pending_off))
-        self.event(f"fault reset ({self.fault})")
-        self.state, self.fault = State.IDLE, None
+        why, self.fault = f"fault reset ({self.fault})", None
+        self._heat_is_off(why)
 
     # ------------------------------------------------------------ polling
 
@@ -222,6 +290,12 @@ class Supervisor:
         Returns {device name: reading or None}."""
         self.polls += 1
         self._retry_pending()
+        if self.bus_silent and not self.heating:
+            # Reading 16 silent devices takes about 10 s, so try one zone card
+            # per poll, in turn (one dead card must not hide the others).
+            z = self.zones[self.polls % len(self.zones)]
+            if self._poll(z, z.read_status) is None:
+                return dict.fromkeys(self.last)
         zones = {z.zone: self._poll(z, z.read_status) for z in self.zones}
         readings = {z.name: zones[z.zone] for z in self.zones}
         for s in self.sensors:
@@ -231,6 +305,15 @@ class Supervisor:
             readings[self.vfd.name] = self._poll(self.vfd, self.vfd.status)
         self.last.update(readings)
         self.bus_silent = not any(readings.values())
+        if self.bus_silent and self.belt is not None:
+            self._belt_unsure = True
+        elif self._belt_unsure and readings.get(self.vfd.name):
+            # Back from silence. If the oven lost power the drive has stopped,
+            # and the belt is not started again without an operator.
+            self._belt_unsure = False
+            if not self.heating and readings[self.vfd.name]["state"] != "running":
+                self.belt = None
+                self.event("the conveyor stopped while no device answered")
 
         state = self.state.value
         self.log.readings(state, {z.addr: (r.pv, r.out, r.sv) if r else None
@@ -245,19 +328,19 @@ class Supervisor:
                 f"{r['state']} status 0x{r['status']:04X} Fcmd {r['Fcmd']:.2f} "
                 f"Fout {r['Fout']:.2f} error {r['error']}") if r else "no reply")
 
-        if self.state is State.HEATING:
+        if self.heating:
             watched = self.zones + ([self.vfd] if self.belt is not None else [])
             lost = [d.name for d in watched
                     if self.stats[d.name]["fail_run"] >= self.limits.comms_fail_polls]
             if lost:
                 self._trip(f"comms loss: {', '.join(lost)} failed "
                            f"{self.limits.comms_fail_polls} polls in a row")
-        if self.state is State.HEATING and self.belt is not None:
+        if self.heating and self.belt is not None:
             problem = self._belt_problem(readings[self.vfd.name])
             if problem:
                 self._trip(f"conveyor: {problem}")
         hot = self._over_limit(zones)
-        if hot and self.state is State.HEATING:
+        if hot and self.heating:
             self._trip("over-temperature: " + "; ".join(hot))
         elif hot:
             new = [h for h in hot if h.split()[0] not in self._warned]
@@ -265,9 +348,53 @@ class Supervisor:
             if new:
                 self.event("over limit while not heating (heat already off): "
                            + "; ".join(new))
-        if self.state is not State.HEATING and self.belt is not None:
-            self._stop_belt_if_cool(zones)
+        if self.heating:
+            self._update_ready(zones)
+        else:
+            if self.belt is not None and not self.bus_silent:
+                self._stop_belt_if_cool(zones)
+            self._update_not_heating(zones)
         return readings
+
+    def _update_ready(self, zones):
+        """HEATING <-> READY. A missed poll is not evidence either way: it
+        does not restart a timer, but READY needs every zone to answer."""
+        now, lim = self.clock(), self.limits
+        error = {n: abs(zones[n].pv - sv) for n, sv in self.setpoints.items() if zones[n]}
+        if self.state is State.HEATING:
+            if any(e > lim.ready_band for e in error.values()):
+                self._settled_since = None
+            elif len(error) == len(self.setpoints):
+                if self._settled_since is None:
+                    self._settled_since = now
+                if now - self._settled_since >= lim.ready_hold_s:
+                    self._outside_since.clear()
+                    self._set_state(State.READY, f"every zone within {lim.ready_band} °C of "
+                                                 f"its SV for {lim.ready_hold_s:.0f} s")
+            return
+        for n, e in error.items():
+            if e > lim.ready_lost_band:
+                self._outside_since.setdefault(n, now)
+            else:
+                self._outside_since.pop(n, None)
+        lost = [n for n, t in self._outside_since.items() if now - t >= lim.ready_lost_s]
+        if lost:
+            self._settled_since = None
+            self._set_state(State.HEATING, ", ".join(f"Z{n}" for n in sorted(lost))
+                            + f" more than {lim.ready_lost_band} °C from SV for "
+                              f"{lim.ready_lost_s:.0f} s")
+
+    def _update_not_heating(self, zones):
+        if self.state is State.FAULT:
+            return
+        if self.bus_silent:
+            self._set_state(State.OFF, "no device answers")
+        elif self.state is State.OFF:
+            # with the belt still running it was the bus, not the oven's power
+            self._set_state(State.IDLE if self.belt is None else State.COOLING,
+                            "the devices answer")
+        elif self.state is State.COOLING and self.belt is None and self._cooled(zones):
+            self._set_state(State.IDLE, f"every zone below {self.limits.belt_cool_pv} °C")
 
     def _poll(self, dev, read):
         st = self.stats.setdefault(dev.name, Counter())
@@ -287,11 +414,11 @@ class Supervisor:
         st["max_fail_run"] = max(st["max_fail_run"], st["fail_run"])
         return None
 
-    def _over_limit(self, zones, setpoints=None):
+    def _over_limit(self, zones, setpoints=None, heating=None):
         """zones: {zone number: ZoneStatus or None}. Returns the messages."""
         setpoints = self.setpoints if setpoints is None else setpoints
         top = max(setpoints.values(), default=0)
-        heating = self.state is State.HEATING
+        heating = self.heating if heating is None else heating
         msgs = []
         for n, r in zones.items():
             if r is None:
@@ -349,13 +476,10 @@ class Supervisor:
         return None
 
     def _stop_belt_if_cool(self, zones):
-        """Stop the belt once every zone answers and reads below belt_cool_pv.
-        An open thermocouple reads ~1360, so it keeps the belt running."""
-        if any(r is None for r in zones.values()):
+        """Stop the belt once the oven has cooled (see _cooled)."""
+        if not self._cooled(zones):
             return
         hottest = max(r.pv for r in zones.values())
-        if hottest >= self.limits.belt_cool_pv:
-            return
         try:
             self.vfd.stop()
         except BusError:
@@ -367,8 +491,8 @@ class Supervisor:
     # ------------------------------------------------------------ shutdown
 
     def _trip(self, reason):
-        self.state, self.fault = State.FAULT, reason
-        self.event(f"FAULT: {reason}")
+        self.fault = reason
+        self._set_state(State.FAULT, reason)
         self._all_off("fault")
 
     def _all_off(self, why):
@@ -405,6 +529,12 @@ class Supervisor:
                     self.event(f"{z.name} heat-off acked on retry")
                 except BusError:
                     still.append(z)
+                    continue
+                if z is self.z1:
+                    try:
+                        z.set_al2(0)
+                    except BusError:
+                        self.event("Z1 AL2 = 0 not confirmed (heat-off was sent)")
         self.pending_off = still
 
     def event(self, text):

@@ -31,7 +31,7 @@ from pathlib import Path
 from oven import protocol as pr
 from oven.bus import Bus, BusError
 from oven.runlog import Log
-from oven.supervisor import Limits, Refused, State, Supervisor
+from oven.supervisor import Limits, Refused, Supervisor
 
 LOG_DIR = Path(__file__).parent / "logs"
 PERIOD = 2.0     # s between poll rounds
@@ -69,7 +69,7 @@ def load_profile(path):
 
 def print_header(sup, out=print):
     names = [z.name for z in sup.zones] + [s.name for s in sup.sensors]
-    out("time      t(s)  state  " + " ".join(f"{n:>5}" for n in names) + "   belt")
+    out("time      t(s)  state    " + " ".join(f"{n:>5}" for n in names) + "   belt")
 
 
 def print_row(sup, readings, t0, out=print):
@@ -80,7 +80,7 @@ def print_row(sup, readings, t0, out=print):
         cells.append("--" if r is None else "open" if getattr(r, "open", False) else r.pv)
     v = readings.get(sup.vfd.name, "")
     belt = "--" if v is None else f"{v['Fout']:.2f}" if v else ""
-    out(f"{datetime.now():%H:%M:%S} {time.monotonic() - t0:5.0f}  {sup.state.value:<5}  "
+    out(f"{datetime.now():%H:%M:%S} {time.monotonic() - t0:5.0f}  {sup.state.value:<7}  "
         + " ".join(f"{c:>5}" for c in cells) + f"  {belt:>5}")
 
 
@@ -104,10 +104,10 @@ def heat(sup, setpoints, seconds, after, period=PERIOD, out=print, belt_hz=None)
     sup.step()
     try:
         sup.start(setpoints, belt_hz)
-        if sup.state is State.HEATING:
-            run(sup, seconds, lambda s: s.state is not State.HEATING, period, out)
+        if sup.heating:
+            run(sup, seconds, lambda s: not s.heating, period, out)
     finally:
-        sup.stop("end of run" if sup.state is State.HEATING else "exit")
+        sup.stop("end of run" if sup.heating else "exit")
         if sup.belt is not None and sys.exc_info()[0] is not None:
             belt_left_running(sup)
     if after > 0 or sup.belt is not None:

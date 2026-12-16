@@ -236,12 +236,13 @@ class TestStop(unittest.TestCase):
         with self.assertRaises(Refused):
             sup.start({3: 60})
 
-    def test_bus_silent_while_idle_is_not_a_fault(self):
+    def test_bus_silent_while_idle_is_off_not_a_fault(self):
         sup, oven = make()
         oven.silent.update(pr.ZONE_ADDRS)
         sup.step()
         self.assertTrue(sup.bus_silent)
-        self.assertIs(sup.state, State.IDLE)
+        self.assertIs(sup.state, State.OFF)
+        self.assertIsNone(sup.fault)
 
     def test_sensors_and_vfd_polled(self):
         sup, oven = make(sensors=True, vfd_every=2)
@@ -290,7 +291,8 @@ class TestConveyor(unittest.TestCase):
                     sup.start(setpoints, belt_hz=hz)
                 self.assertEqual(heat_ons(oven), [])
                 self.assertEqual(oven.cards[51][pr.AL2], 0)
-                self.assertIs(sup.state, State.IDLE)
+                # IDLE means the belt is stopped: not known with a silent VFD
+                self.assertIs(sup.state, State.COOLING if oven.vfd_silent else State.IDLE)
 
     def test_refused_start_stops_belt_on_cold_oven(self):
         sup, oven = make()
@@ -370,6 +372,265 @@ class TestConveyor(unittest.TestCase):
         while sup.belt is not None:
             sup.step()
         self.assertEqual(oven.vfd[pr.VFD_CMD], pr.VFD_STOP)
+
+
+class TestStates(unittest.TestCase):
+    """The six oven states (replacement-plan.md, "Oven states")."""
+
+    assert_all_off = TestStart.assert_all_off
+
+    def make(self, **kw):
+        self.now = 0.0
+        self.events = []
+        sup, oven = make(clock=lambda: self.now, **kw)
+        sup.out = self.events.append
+        return sup, oven
+
+    def settle(self, sup, oven, pvs):
+        """Put zones at fixed PVs (the simulator then holds them there only
+        while PV >= SV or the zone is off)."""
+        oven.heat_step = 0
+        for zone, pv in pvs.items():
+            oven.cards[50 + zone][pr.PV] = pv
+
+    def poll_for(self, sup, seconds, every=2):
+        end = self.now + seconds
+        while self.now < end:
+            self.now += every
+            sup.step()
+
+    def ready(self, **kw):
+        sup, oven = self.make(**kw)
+        sup.start({3: 60, 4: 80}, belt_hz=5)
+        self.settle(sup, oven, {3: 63, 4: 76})
+        sup.step()
+        self.poll_for(sup, 180)
+        self.assertIs(sup.state, State.READY)
+        return sup, oven
+
+    def test_ready_after_hold(self):
+        sup, oven = self.make()
+        sup.start({3: 60, 4: 80})
+        self.settle(sup, oven, {3: 70, 4: 70})               # both at the edge of the band
+        sup.step()
+        self.poll_for(sup, 178)
+        self.assertIs(sup.state, State.HEATING)
+        self.poll_for(sup, 2)
+        self.assertIs(sup.state, State.READY)
+        self.assertTrue(sup.heating)
+        self.assertTrue(any("HEATING -> READY" in e for e in self.events))
+
+    def test_leaving_the_band_restarts_the_hold(self):
+        sup, oven = self.make()
+        sup.start({3: 60, 4: 80})
+        self.settle(sup, oven, {3: 60, 4: 80})
+        self.poll_for(sup, 170)
+        self.settle(sup, oven, {3: 71})                      # overshoot, one poll
+        self.poll_for(sup, 2)
+        self.settle(sup, oven, {3: 60})
+        self.poll_for(sup, 170)
+        self.assertIs(sup.state, State.HEATING)
+        self.poll_for(sup, 20)
+        self.assertIs(sup.state, State.READY)
+
+    def test_enable_only_zone_1_does_not_count(self):
+        sup, oven = self.ready()                             # Z1 at 20 with SV 5
+        self.assertNotIn(1, sup.setpoints)
+
+    def test_missed_poll_neither_restarts_nor_completes_the_hold(self):
+        sup, oven = self.make()
+        sup.start({3: 60, 4: 80})
+        self.settle(sup, oven, {3: 60, 4: 80})
+        self.poll_for(sup, 100)
+        oven.drop[53] = 2                                    # one failed poll
+        self.poll_for(sup, 80)
+        oven.drop[53] = 2
+        self.poll_for(sup, 2)                                # the hold is up, Z3 is missing
+        self.assertIs(sup.state, State.HEATING)
+        self.poll_for(sup, 2)
+        self.assertIs(sup.state, State.READY)
+
+    def test_ready_lost_after_a_minute_outside(self):
+        sup, oven = self.ready()
+        self.settle(sup, oven, {4: 60})                      # a board load: 20 below SV
+        self.poll_for(sup, 50)
+        self.settle(sup, oven, {4: 70})                      # back within 15: timer restarts
+        self.poll_for(sup, 2)
+        self.settle(sup, oven, {4: 60})
+        self.poll_for(sup, 60)
+        self.assertIs(sup.state, State.READY)
+        self.poll_for(sup, 2)
+        self.assertIs(sup.state, State.HEATING)
+        self.assertEqual(heat_ons(oven), [51, 53, 54])       # no heat command sent again
+        self.settle(sup, oven, {4: 80})
+        self.poll_for(sup, 184)
+        self.assertIs(sup.state, State.READY)
+
+    def test_safety_rules_apply_in_ready(self):
+        for name, prepare, text in [
+                ("over-temperature", lambda o: o.cards[54].__setitem__(pr.PV, 100), "Z4"),
+                ("comms", lambda o: o.silent.add(55), "Z5"),
+                ("belt", lambda o: o.vfd.__setitem__(pr.VFD_STATUS, 0x0500), "conveyor"),
+                ("all silent", lambda o: (o.silent.update(pr.ZONE_ADDRS),
+                                          setattr(o, "vfd_silent", True)), "comms loss")]:
+            with self.subTest(name):
+                sup, oven = self.ready()
+                prepare(oven)
+                self.poll_for(sup, 2 * Limits().comms_fail_polls)
+                self.assertIs(sup.state, State.FAULT)
+                self.assertIn(text, sup.fault)
+                oven.silent.clear()
+                self.poll_for(sup, 30)
+                self.assert_all_off(oven)
+
+    def test_start_refused_in_heating_and_ready(self):
+        sup, oven = self.ready()
+        with self.assertRaises(Refused):
+            sup.start({3: 60})
+        self.assertIs(sup.state, State.READY)
+
+    def test_stop_cools_then_idle(self):
+        sup, oven = self.ready(limits=Limits(belt_cool_pv=30))
+        sup.stop()
+        self.assertIs(sup.state, State.COOLING)
+        self.assert_all_off(oven)
+        while sup.state is State.COOLING:
+            sup.step()
+        self.assertIs(sup.state, State.IDLE)
+        self.assertEqual(oven.vfd[pr.VFD_CMD], pr.VFD_STOP)
+        self.assertLess(max(oven.cards[a][pr.PV] for a in pr.ZONE_ADDRS), 30)
+
+    def test_stop_without_belt_still_cools(self):
+        sup, oven = self.make()
+        sup.start({3: 100})
+        self.settle(sup, oven, {3: 100})
+        sup.step()
+        sup.stop()
+        self.assertIs(sup.state, State.COOLING)
+        while sup.state is State.COOLING:
+            sup.step()
+        self.assertEqual(oven.cards[53][pr.PV], 79)
+        self.assertEqual(oven.vfd[pr.VFD_CMD], 0)            # never written
+
+    def test_restart_while_cooling(self):
+        sup, oven = self.ready(limits=Limits(belt_cool_pv=30))
+        sup.stop()
+        sup.step()
+        sup.start({3: 60, 4: 80}, belt_hz=6)
+        self.assertIs(sup.state, State.HEATING)
+        self.assertEqual(sup.belt, 6)
+        self.poll_for(sup, 2)                                # READY needs a new hold
+        self.assertIs(sup.state, State.HEATING)
+
+    def test_refused_restart_goes_on_cooling(self):
+        sup, oven = self.ready(limits=Limits(belt_cool_pv=30))
+        sup.stop()
+        n = len(heat_ons(oven))
+        # Z4 at 76 is over the limit for its own new SV, though under 100 + 20:
+        # it would trip on the first poll
+        for setpoints in ({4: 50}, {4: 50, 12: 100}, {3: 300}):
+            with self.assertRaises(Refused):
+                sup.start(setpoints, belt_hz=5)
+            self.assertIs(sup.state, State.COOLING)
+        self.assertEqual(len(heat_ons(oven)), n)
+        self.assertEqual(oven.vfd[pr.VFD_CMD], pr.VFD_RUN)
+
+    def test_fault_reset_cools_then_idle(self):
+        sup, oven = self.ready(limits=Limits(belt_cool_pv=30))
+        oven.cards[54][pr.PV] = 120
+        sup.step()
+        self.assertIs(sup.state, State.FAULT)
+        sup.reset()
+        self.assertIs(sup.state, State.COOLING)
+        self.assertIsNone(sup.fault)
+        while sup.state is State.COOLING:
+            sup.step()
+        self.assertIs(sup.state, State.IDLE)
+
+    def power_off(self, oven):
+        oven.silent.update(pr.ZONE_ADDRS + pr.SENSOR_ADDRS)
+        oven.vfd_silent = True
+
+    def power_on(self, oven):
+        oven.silent.clear()
+        oven.vfd_silent = False
+
+    def test_off_and_back(self):
+        sup, oven = self.make(sensors=True)
+        self.power_off(oven)
+        sup.step()
+        self.assertIs(sup.state, State.OFF)
+        n = len(oven.writes)
+        r = sup.step()
+        self.assertEqual(len(oven.writes) - n, Limits().read_tries)   # one card tried
+        self.assertEqual(len(r), 16)
+        self.assertFalse(any(r.values()))
+        with self.assertRaisesRegex(Refused, "green Start"):
+            sup.start({3: 60})
+        self.power_on(oven)
+        oven.silent.add(51)                                  # one dead card is not OFF
+        for _ in range(2):
+            sup.step()
+        self.assertIs(sup.state, State.IDLE)
+
+    def test_one_answering_device_is_not_off(self):
+        sup, oven = self.make()
+        oven.silent.update(a for a in pr.ZONE_ADDRS if a != 60)
+        sup.step()
+        self.assertIs(sup.state, State.IDLE)
+
+    def test_idle_shutdown_while_cooling(self):
+        sup, oven = self.ready(limits=Limits(belt_cool_pv=30))
+        sup.stop()
+        self.power_off(oven)
+        sup.step()
+        self.assertIs(sup.state, State.OFF)
+        self.power_on(oven)
+        oven.vfd[pr.VFD_STATUS] = 0x0500                     # the drive lost power
+        runs = [f for _, f in oven.writes].count(pr.vfd_write_request(pr.VFD_CMD, pr.VFD_RUN))
+        sup.step()
+        self.assertIs(sup.state, State.IDLE)
+        self.assertIsNone(sup.belt)
+        self.assertEqual([f for _, f in oven.writes].count(
+            pr.vfd_write_request(pr.VFD_CMD, pr.VFD_RUN)), runs)      # not started again
+
+    def test_bus_break_while_cooling_goes_on_cooling(self):
+        sup, oven = self.ready(limits=Limits(belt_cool_pv=30))
+        sup.stop()
+        self.power_off(oven)
+        sup.step()
+        self.power_on(oven)                                  # the belt kept running
+        sup.step()
+        self.assertIs(sup.state, State.COOLING)
+        while sup.state is State.COOLING:
+            sup.step()
+        self.assertEqual(oven.vfd[pr.VFD_CMD], pr.VFD_STOP)
+
+    def test_fault_stays_latched_through_power_off(self):
+        sup, oven = self.ready()
+        self.power_off(oven)                                 # e.g. the red Stop
+        while sup.state is not State.FAULT:
+            self.poll_for(sup, 2)
+        self.poll_for(sup, 10)
+        self.assertIs(sup.state, State.FAULT)
+        self.assertEqual(len(sup.pending_off), 12)
+        self.power_on(oven)                                  # cards still commanded on
+        self.poll_for(sup, 4)
+        self.assertEqual(sup.pending_off, [])
+        self.assertIs(sup.state, State.FAULT)
+        self.assertEqual(oven.cards[53][pr.CMD], pr.CMD_HEAT_OFF)
+        sup.reset()
+        self.assertIsNot(sup.state, State.FAULT)
+
+    def test_old_misses_do_not_count_in_a_new_run(self):
+        sup, oven = self.make()
+        for _ in range(Limits().comms_fail_polls):
+            oven.drop[55] = 2
+            sup.step()
+        sup.start({3: 60})
+        oven.drop[55] = 2
+        sup.step()
+        self.assertIs(sup.state, State.HEATING, sup.fault)
 
 
 if __name__ == "__main__":

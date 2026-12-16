@@ -59,7 +59,7 @@ class TestOvenctl(unittest.TestCase):
 
         def step():
             n.append(1)
-            if sup.state is State.IDLE and sup.belt is not None and len(n) > 30:
+            if sup.state is State.COOLING and sup.belt is not None and len(n) > 30:
                 raise KeyboardInterrupt
             return real()
         sup.step = step
@@ -76,7 +76,7 @@ class TestOvenctl(unittest.TestCase):
         real = sup.step
 
         def step():
-            if sup.state is State.IDLE and sup.belt is not None and sup.polls > 20:
+            if sup.state is State.COOLING and sup.belt is not None and sup.polls > 20:
                 oven.silent.update(pr.ZONE_ADDRS)             # the oven shuts down
                 oven.vfd_silent = True
             return real()
