@@ -10,3 +10,6 @@ Resources/Instruction manual V1.0.1.0*.pdf
 Resources/manual.txt
 tools/mdb_dump/jars/
 tools/mdb_dump/*.class
+
+# Shows login details for the vendor software
+R350 Screenshots/User details.PNG

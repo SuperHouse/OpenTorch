@@ -41,9 +41,9 @@ Keep a **written log with the MacBook clock time** for every step (e.g. `14:05 c
 
 ## 2. Card parameters (oven cold) - DONE in Session 8
 
-- [ ] Launch TN_1.1.5.7.exe and log in **as an admin user** (the card parameter window is admin-only; see `R350 screen grabs/User details.PNG` for the admin account). (Shows whether it touches the port at launch.)
+- [ ] Launch TN_1.1.5.7.exe and log in **as an admin user** (the card parameter window is admin-only; see `R350 Screenshots/User details.PNG` for the admin account). (Shows whether it touches the port at launch.)
 - [ ] **Do not click Open on the console in this part.** The parameter window opens the port itself, and clicking Open as well crashes the TN software. Do sections 3–5 in a fresh TN session (restart the software, or Windows if it crashed).
-- [ ] Open the **Control card parameter setting** window. It is a separate window, not the "Control parameters" box on the main screen. Open it from the **TheMachineSet** menu at the top left of the main window (the exact menu item name is not known; the window looks like `R350 screen grabs/Control Card-1.PNG`). In that window:
+- [ ] Open the **Control card parameter setting** window. It is a separate window, not the "Control parameters" box on the main screen. Open it from the **TheMachineSet** menu at the top left of the main window (the exact menu item name is not known; the window looks like `R350 Screenshots/Control Card-1.PNG`). In that window:
   - [ ] Click **Online** (bottom left). This enables the Write / Read / SelfTuning / Save buttons.
   - [ ] In the drop-down at the top left, select **TempZone1**, then click **Read**. Write down the values shown.
   - [ ] Select **TempZone2**, **Read**. Then one more zone (e.g. TempZone12).
