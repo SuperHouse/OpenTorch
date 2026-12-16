@@ -72,7 +72,7 @@ Decided 2026-12-13.
 - **The port lock is on the port itself** (pyserial `exclusive`, an flock), not a separate lock file, so a killed program leaves nothing behind.
 - **Heat-off at start-up and at each power-up of the oven,** because the cards keep their last command if the service dies. A belt that already runs is adopted and stopped when the oven is cool.
 - **`reset` was added** (acknowledge a fault). **`belt` is accepted in IDLE only;** in every other state the belt belongs to rule 10.
-- **Not done yet:** `set` with safety rule 12, drafts and the TOML import as a draft, the systemd unit (Phase 5).
+- **Not done yet:** stored drafts and the TOML import as a stored draft (they need the paste list from Register, so Phase 4), the systemd unit (Phase 5).
 
 ### Why a browser UI
 
@@ -264,7 +264,9 @@ These come from `vendor-software-issues.md`.
     - **No countdown on screen,** except on the login page during a run (above). A logged-in UI satisfies the heartbeat itself, so it would always show the countdown as stopped.
     - **The CLI counts as an open UI (confirmed 2026-12-13).** A connected `ovenctl` session that started or is watching the run sends heartbeats too. So a run started from a terminal continues while that session stays connected, and stops 5 minutes after it disconnects if no other UI is open.
     - The timeout applies only while heating. When the oven is idle or cooling down, the heartbeat has no effect.
-12. **Setpoint changes during a run are for draft runs only (decided 2026-12-14).** The supervisor accepts `set` only while it runs a draft, and checks each change as it checks a start: the SV cap (280 °C) and the no-belt limit. The over-temperature limits (rule 2) are calculated again from the new SVs. **When an SV goes up, its limits go up at once. When it goes down, the limits follow the PV down:** a lower limit only takes effect when the PV is below it, so a cut of more than the margin (20 °C) does not trip the zone at once. A stop is still final (rule 1), and `set` cannot start heating.
+12. **Setpoint changes during a run are for draft runs only (decided 2026-12-14; implemented 2026-12-16 in `Supervisor.change()` and the `set` request, to be tested on the oven).** The supervisor accepts `set` only while it runs a draft, and checks each change as it checks a start: the SV cap (280 °C) and the no-belt limit. The over-temperature limits (rule 2) are calculated again from the new SVs. **When an SV goes up, its limits go up at once. When it goes down, the limits follow the PV down:** a lower limit only takes effect when the PV is below it, so a cut of more than the margin (20 °C) does not trip the zone at once. A stop is still final (rule 1), and `set` cannot start heating.
+    - **Details decided in the code (2026-12-16):** `set` changes only zones that are in the run, so it can also not turn a zone on or off. On the way down, a zone trips at the old limit or at its lowest PV since the change + 20 °C, whichever is lower, so a zone that starts to rise again is caught early. The new limit takes effect when the PV is 5 °C below it, because PV noise of 1 °C at the limit would otherwise trip the zone. This applies to neighbours and to zones outside the run too. If a card or the drive does not take its value after the retries, the run stops as a fault, because the oven would heat at unknown settings.
+    - The profile in the `start` request has `draft: true` for a draft. The service refuses `set` without it. `set` can carry the new revision name (`version`), and the status lists every change of the run with its time, for the chart markers.
 
 ## Phases
 

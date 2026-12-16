@@ -34,6 +34,11 @@ Safety rules (replacement-plan.md, "Safety requirements"):
     later for such a zone. PV above OPEN_TC_PV (open thermocouple)
     is a fault too. After a stop PVs rise for about a minute (heat stored in
     the plates); that is only logged.
+  - Setpoints changed during a run (rule 12, change()): the limits above are
+    calculated again. One that goes up does so at once. One that goes down
+    follows the PV down: until the PV is RELEASE_BELOW under the new limit,
+    the zone trips at the old limit or at its lowest PV since the change +
+    margin, whichever is lower. change() never sends heat-on.
   - A heat-off that is not acked is retried every poll until it is.
   - The conveyor runs while the oven is hot (rule 10). start() runs it before
     any heat-on and refuses to heat unless the VFD reports running at the
@@ -59,6 +64,8 @@ from .devices import AL2_HEAT, OPEN_TC_PV, SensorCard, Vfd, ZoneCard
 from .runlog import Log
 
 ENABLE_SV = 5   # °C, zone 1 SV when it runs only as the heater-contactor enable
+
+RELEASE_BELOW = 5   # °C, see rule 12 above: PV noise at the new limit must not trip
 
 # Zones whose heat reaches each zone: the same column (top/bottom) and the
 # columns either side. Layout (CLAUDE.md, "Heater layout"), entry -> exit:
@@ -153,6 +160,7 @@ class Supervisor:
         self._outside_since = {}     # zone number -> when it left ready_lost_band
         self._belt_unsure = False    # the bus went silent while the belt ran
         self._warned = set()
+        self._held = {}              # zone number -> limit that still follows its PV down
 
     @property
     def heating(self):
@@ -256,6 +264,7 @@ class Supervisor:
 
         self._set_state(State.HEATING, "start")
         self._warned.clear()
+        self._held.clear()
         self._settled_since = None
         self._outside_since.clear()
         for st in self.stats.values():
@@ -270,6 +279,66 @@ class Supervisor:
             return
         self.event("HEAT ON: Z1" + (" (enable)" if enable_only else "")
                    + "".join(f", Z{n}" for n in sorted(setpoints) if n != 1))
+
+    def change(self, setpoints=None, belt_hz=None):
+        """Change SVs and the belt speed of the run that is going on (safety
+        rule 12). setpoints: {zone number: SV}, only the zones to change; they
+        must be zones of this run, so nothing is turned on or off. If a card
+        or the drive does not take its value, the run is stopped as a fault,
+        because the oven would heat at unknown settings."""
+        if not self.heating:
+            raise Refused(f"the oven is not heating (state {self.state.name})")
+        new = {}
+        for zone, sv in (setpoints or {}).items():
+            if zone not in self.setpoints:
+                raise Refused(f"zone {zone} is not heated in this run; "
+                              "a change cannot turn it on")
+            if sv == 0:
+                raise Refused(f"a change cannot turn zone {zone} off")
+            if not 0 < sv <= self.limits.max_sv:
+                raise Refused(f"zone {zone} SV {sv} is outside 1-{self.limits.max_sv} °C")
+            if sv != self.setpoints[zone]:
+                new[zone] = sv
+        if belt_hz is not None:
+            if self.belt is None:
+                raise Refused("this run does not use the conveyor")
+            if not 0 < belt_hz <= self.limits.max_belt_hz:
+                raise Refused(f"conveyor {belt_hz} Hz is outside 0-{self.limits.max_belt_hz} Hz")
+            if round(belt_hz * 100) == round(self.belt * 100):
+                belt_hz = None
+        after = self.setpoints | new
+        if self.belt is None and max(after.values()) > self.limits.max_sv_no_belt:
+            raise Refused(f"SV above {self.limits.max_sv_no_belt} °C needs the "
+                          "conveyor running")
+        if not new and belt_hz is None:
+            raise Refused("nothing to change")
+
+        text = [f"Z{n} {self.setpoints[n]}->{sv}" for n, sv in sorted(new.items())]
+        if belt_hz is not None:
+            text.append(f"belt {self.belt:.2f}->{belt_hz:.2f} Hz")
+        try:
+            for zone, sv in sorted(new.items()):
+                self.zones[zone - 1].set_sv(sv)
+            if belt_hz is not None:
+                self.vfd.set_frequency(belt_hz)
+        except BusError as e:
+            self._trip(f"changing the settings failed: {e}")
+            return
+        for n in range(1, len(self.zones) + 1):
+            old = self.trip_limit(n)[0]
+            lower = self._limit(n, after, True)[0]
+            r = self.last.get(f"Z{n}")
+            if lower < old and not (r and r.pv < lower - RELEASE_BELOW):
+                self._held[n] = old
+            else:
+                self._held.pop(n, None)
+        self.setpoints = after
+        if belt_hz is not None:
+            self.belt = belt_hz
+        self.event("CHANGED: " + ", ".join(text))
+        self._settled_since = None
+        self._outside_since.clear()
+        self._set_state(State.HEATING, "settings changed")
 
     def stop(self, reason="stop"):
         """Heat-off to every zone, zone 1 first. Safe in any state. A fault
@@ -463,10 +532,30 @@ class Supervisor:
         st["max_fail_run"] = max(st["max_fail_run"], st["fail_run"])
         return None
 
+    def _limit(self, n, setpoints, heating):
+        """The over-temperature limit of zone n -> (°C, what it comes from)."""
+        if heating and n in setpoints:
+            near = {n: setpoints[n]} | {m: setpoints[m] for m in ZONE_NEIGHBOURS[n]
+                                        if m in setpoints}
+            hottest = max(near, key=lambda m: (near[m], m == n))
+            limit = near[hottest]
+            why = "its SV" if hottest == n else f"SV of neighbour Z{hottest}"
+        else:
+            limit, why = max(setpoints.values()), "highest SV"
+        margin = self.limits.overtemp_margin
+        return limit + margin, f"{why} + {margin}"
+
+    def trip_limit(self, n):
+        """(the PV at which zone n trips now, the lower limit that replaces it
+        once the PV is down, or None). Only while heating."""
+        limit = self._limit(n, self.setpoints, True)[0]
+        held = self._held.get(n)
+        return (limit, None) if held is None else (held, limit)
+
     def _over_limit(self, zones, setpoints=None, heating=None):
         """zones: {zone number: ZoneStatus or None}. Returns the messages."""
+        running = setpoints is None and self.heating
         setpoints = self.setpoints if setpoints is None else setpoints
-        top = max(setpoints.values(), default=0)
         heating = self.heating if heating is None else heating
         msgs = []
         for n, r in zones.items():
@@ -478,18 +567,15 @@ class Supervisor:
                 continue
             if not setpoints:
                 continue
-            if heating and n in setpoints:
-                near = {n: setpoints[n]} | {m: setpoints[m] for m in ZONE_NEIGHBOURS[n]
-                                            if m in setpoints}
-                hottest = max(near, key=lambda m: (near[m], m == n))
-                limit = near[hottest]
-                why = "its SV" if hottest == n else f"SV of neighbour Z{hottest}"
-            else:
-                limit, why = top, "highest SV"
-            limit += self.limits.overtemp_margin
+            limit, why = self._limit(n, setpoints, heating)
+            if running and n in self._held:
+                if r.pv < limit - RELEASE_BELOW:
+                    del self._held[n]
+                else:
+                    limit, why = self._held[n], "limit on the way down after a change"
+                    self._held[n] = min(limit, r.pv + self.limits.overtemp_margin)
             if r.pv >= limit:
-                msgs.append(f"{name} PV {r.pv} >= {limit} "
-                            f"({why} + {self.limits.overtemp_margin})")
+                msgs.append(f"{name} PV {r.pv} >= {limit} ({why})")
         return msgs
 
     # ------------------------------------------------------------ conveyor

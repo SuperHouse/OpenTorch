@@ -16,6 +16,16 @@ class TestOvenctl(unittest.TestCase):
         self.assertEqual(ovenctl.parse_zones("2,4,6-8"), [2, 4, 6, 7, 8])
         self.assertEqual(ovenctl.parse_zones("3"), [3])
 
+    def test_parse_changes(self):
+        svs = [180] * 10 + [255, 260]
+        self.assertEqual(ovenctl.parse_changes(["11=250", "z12=-5", "1=+2"], svs),
+                         {"11": 250, "12": 255, "1": 182})
+        for bad in ("11", "11=", "0=100", "13=100", "a=1", "11=2.5"):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                ovenctl.parse_changes([bad], svs)
+        with self.assertRaises(ValueError):
+            ovenctl.parse_changes(["11=250", "11=251"], svs)
+
     def test_load_profile(self):
         path = Path(ovenctl.__file__).parent / "profiles" / "loctite-gc10.toml"
         name, setpoints, hz = ovenctl.load_profile(path)

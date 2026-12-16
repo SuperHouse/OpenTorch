@@ -12,6 +12,11 @@ and "id" if the client wants it back in the reply. A reply has "ok", and
 "error" when ok is false.
   status                        {"status": {...}}, see Service._snapshot
   start {profile, user}         profile: see profile.py
+  set {zones, belt_hz, version, user}
+                                change the run that is going on, only if its
+                                profile has draft = true. zones: {"11": 250},
+                                only the SVs to change. version: the new
+                                revision of the draft, for the records
   stop {user}                   heat off; any client, any state, always sent
   reset {user}                  acknowledge a fault
   belt {hz, user}               run or stop (0) the belt by hand, IDLE only
@@ -24,6 +29,7 @@ Events have "event" instead of "ok":
 """
 
 import asyncio
+import dataclasses
 import json
 import os
 import queue
@@ -234,9 +240,38 @@ class Service:
         self._misses_before = self._misses()
         self.run = {"log": path.name, "user": user, "started": _now(),
                     "ready": None, "ended": None, "end_reason": None,
-                    "end_text": None, "misses": 0}
+                    "end_text": None, "misses": 0, "changes": []}
         if sup.state is State.FAULT:                # heat-on failed
             self._run_ended("fault", sup.fault)
+
+    def _cmd_set(self, request):
+        """Safety rule 12."""
+        sup = self.sup
+        if not sup.heating:
+            raise Refused(f"the oven is not heating (state {sup.state.name})")
+        if not self.profile.draft:
+            raise Refused(f"'{self.profile.name}' is not a draft: only a draft can be "
+                          "changed while it runs")
+        zones, hz = request.get("zones") or {}, request.get("belt_hz")
+        if not isinstance(zones, dict) or not all(
+                k.isascii() and k.isdigit() and type(sv) is int for k, sv in zones.items()):
+            raise ValueError('zones must be like {"11": 250}, with whole numbers')
+        if hz is not None and type(hz) not in (int, float):
+            raise ValueError("belt_hz must be a number")
+        old = self.profile
+        sup.change({int(k): sv for k, sv in zones.items()}, hz)
+        if sup.state is State.FAULT:
+            raise Refused(f"the run was stopped: {sup.fault}")
+        self.profile = dataclasses.replace(
+            old, setpoints=dict(sup.setpoints), belt_hz=sup.belt,
+            version=str(request.get("version") or old.version))
+        user = str(request.get("user") or "")
+        # a new dict: snapshots already given out must not change
+        self.run = self.run | {"changes": self.run["changes"] + [{
+            "time": _now(), "user": user, "version": self.profile.version,
+            "setpoints": self.profile.as_dict()["setpoints"], "belt_hz": sup.belt}]}
+        sup.event("settings now" + (f" (by {user})" if user else "") + ": "
+                  + json.dumps(self.profile.as_dict(), ensure_ascii=False))
 
     def _cmd_stop(self, request):
         user = str(request.get("user") or "")
@@ -315,6 +350,10 @@ class Service:
         for z in sup.zones:
             r = last.get(z.name)
             zones[z.name] = temps(r) | {"sv": r.sv} if r else None
+            if r and sup.heating:
+                # trips_at_next: after a lowered SV, the limit once the PV is down
+                now_, next_ = sup.trip_limit(z.zone)
+                zones[z.name] |= {"trips_at": now_, "trips_at_next": next_}
         sensors = {}
         for s in sup.sensors:
             r = last.get(s.name)
@@ -352,7 +391,7 @@ def _now():
 class SocketServer:
     """Serves one Service on a Unix socket, in a thread of its own."""
 
-    COMMANDS = ("start", "stop", "reset", "belt")       # for the control loop
+    COMMANDS = ("start", "set", "stop", "reset", "belt")       # for the control loop
 
     def __init__(self, service, path):
         self.service = service

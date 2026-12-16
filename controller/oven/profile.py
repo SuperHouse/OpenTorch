@@ -13,6 +13,7 @@ class Profile:
     belt_hz: float | None = None
     source: str = ""             # e.g. "register", "cli"
     version: str = ""
+    draft: bool = False          # only a draft may be changed during its run (rule 12)
 
     @classmethod
     def parse(cls, p, default_name="unnamed"):
@@ -28,12 +29,15 @@ class Profile:
         hz = p.get("belt_hz")
         if hz is not None and type(hz) not in (int, float):
             raise ValueError("belt_hz must be a number")
+        draft = p.get("draft", False)
+        if type(draft) is not bool:
+            raise ValueError("draft must be true or false")
         return cls(str(p.get("name") or default_name),
                    {z: sv for z, sv in enumerate(svs, 1) if sv}, hz,
-                   str(p.get("source") or ""), str(p.get("version") or ""))
+                   str(p.get("source") or ""), str(p.get("version") or ""), draft)
 
     def as_dict(self):
         return {"name": self.name, "belt_hz": self.belt_hz, "source": self.source,
-                "version": self.version,
+                "version": self.version, "draft": self.draft,
                 "setpoints": [self.setpoints.get(z, 0)
                               for z in range(1, len(pr.ZONE_ADDRS) + 1)]}

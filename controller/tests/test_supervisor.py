@@ -374,6 +374,169 @@ class TestConveyor(unittest.TestCase):
         self.assertEqual(oven.vfd[pr.VFD_CMD], pr.VFD_STOP)
 
 
+class TestChange(unittest.TestCase):
+    """Safety rule 12: new settings during a run."""
+
+    SVS = dict(zip(range(1, 13), [180, 180, 175, 175, 170, 170, 170, 170,
+                                  160, 160, 255, 260]))
+
+    def run_at_sv(self, svs=None, belt_hz=5):
+        self.now = 0.0
+        sup, oven = make(clock=lambda: self.now)
+        svs = svs or self.SVS
+        sup.start(svs, belt_hz=belt_hz)
+        oven.heat_step = 0
+        for n, sv in svs.items():
+            oven.cards[50 + n][pr.PV] = sv
+        sup.step()
+        self.now = 181
+        sup.step()
+        self.assertIs(sup.state, State.READY)
+        return sup, oven
+
+    def pv(self, sup, oven, zone, pv):
+        oven.cards[50 + zone][pr.PV] = pv
+        sup.step()
+        return sup.state
+
+    def test_change_writes_only_what_changes(self):
+        sup, oven = self.run_at_sv()
+        n = len(oven.writes)
+        sup.change({11: 250, 12: 260}, 5.5)
+        self.assertEqual(oven.cards[61][pr.SV], 250)
+        self.assertEqual(sup.setpoints[11], 250)
+        self.assertEqual((oven.vfd[pr.VFD_FREQ], sup.belt), (550, 5.5))
+        self.assertEqual(len(oven.writes) - n, 3)            # SV, its read-back, belt
+        self.assertIs(sup.state, State.HEATING)              # settles again
+        sup.step()
+        self.assertIs(sup.state, State.HEATING, sup.fault)
+        self.assertEqual(len(heat_ons(oven)), 12)            # only those of start()
+
+    def test_ready_needs_a_new_hold(self):
+        sup, oven = self.run_at_sv()
+        sup.change({2: 178})
+        sup.step()
+        self.now += 170
+        sup.step()
+        self.assertIs(sup.state, State.HEATING)
+        self.now += 20
+        sup.step()
+        self.assertIs(sup.state, State.READY)
+
+    def test_limit_goes_up_at_once(self):
+        sup, oven = self.run_at_sv()
+        sup.change({12: 270})
+        self.assertEqual(sup.trip_limit(12), (290, None))
+        self.assertEqual(sup.trip_limit(9), (290, None))     # neighbour of Z12
+        self.assertIs(self.pv(sup, oven, 12, 285), State.HEATING)
+
+    def test_limit_follows_the_pv_down(self):
+        sup, oven = self.run_at_sv({2: 200, 3: 100})
+        sup.change({2: 120})                                 # an 80 °C cut does not trip
+        self.assertEqual(sup.trip_limit(8), (140, None))     # cold: lower limit at once
+        self.assertEqual(sup.trip_limit(2), (220, 140))
+        for pv in (200, 180, 150):
+            self.assertIs(self.pv(sup, oven, 2, pv), State.HEATING, sup.fault)
+        self.assertEqual(sup.trip_limit(2), (170, 140))
+        for pv in (140, 139, 141, 136):                      # noise at the new limit
+            self.assertIs(self.pv(sup, oven, 2, pv), State.HEATING, sup.fault)
+        self.assertEqual(sup.trip_limit(2), (156, 140))
+        self.assertIs(self.pv(sup, oven, 2, 134), State.HEATING)
+        self.assertEqual(sup.trip_limit(2), (140, None))
+        self.assertIs(self.pv(sup, oven, 2, 140), State.FAULT)
+        self.assertIn("Z2 PV 140 >= 140 (its SV + 20)", sup.fault)
+
+    def test_rising_again_on_the_way_down_trips(self):
+        sup, oven = self.run_at_sv({2: 200, 3: 100})
+        sup.change({2: 120})
+        self.pv(sup, oven, 2, 170)
+        self.assertIs(self.pv(sup, oven, 2, 189), State.HEATING)
+        self.assertIs(self.pv(sup, oven, 2, 190), State.FAULT)
+        self.assertIn("on the way down", sup.fault)
+
+    def test_card_that_does_not_cool_still_trips_at_the_old_limit(self):
+        sup, oven = self.run_at_sv({2: 200, 3: 100})
+        sup.change({2: 120})
+        self.assertIs(self.pv(sup, oven, 2, 220), State.FAULT)
+
+    def test_neighbours_and_zones_not_in_the_run_are_held_too(self):
+        sup, oven = self.run_at_sv({11: 255, 12: 260, 9: 160})
+        oven.cool_step = 0
+        self.pv(sup, oven, 9, 230)                           # heated by Z11/Z12
+        self.pv(sup, oven, 10, 230)                          # not in the run
+        sup.change({11: 190, 12: 190})
+        sup.step()
+        self.assertTrue(sup.heating, sup.fault)
+        self.assertEqual(sup.trip_limit(9), (250, 210))
+        self.assertEqual(sup.trip_limit(10), (250, 210))
+
+    def test_second_change_while_held(self):
+        sup, oven = self.run_at_sv({2: 200, 3: 100})
+        sup.change({2: 120})
+        self.pv(sup, oven, 2, 170)                           # held at 190
+        sup.change({2: 110})
+        self.assertEqual(sup.trip_limit(2), (190, 130))      # not back up to 220
+        sup.change({2: 200})
+        self.assertEqual(sup.trip_limit(2), (220, None))
+
+    def test_missed_poll_keeps_the_held_limit(self):
+        sup, oven = self.run_at_sv({2: 200, 3: 100})
+        sup.change({2: 120})
+        oven.drop[52] = 2
+        sup.step()
+        self.assertEqual(sup.trip_limit(2), (220, 140))
+
+    def test_held_limits_do_not_reach_the_next_run(self):
+        sup, oven = self.run_at_sv({2: 200, 3: 100})
+        sup.change({2: 120})
+        sup.stop()
+        with self.assertRaises(Refused):                     # still at 200
+            sup.start({2: 120, 3: 100}, belt_hz=5)
+        oven.cards[52][pr.PV] = 100
+        sup.start({2: 120, 3: 100}, belt_hz=5)
+        self.assertEqual(sup.trip_limit(2), (140, None))
+
+    def test_refusals_write_nothing(self):
+        sup, oven = self.run_at_sv({2: 90, 3: 80}, belt_hz=5)
+        n = len(oven.writes)
+        for svs, hz in [({4: 60}, None), ({1: 60}, None), ({13: 60}, None), ({2: 0}, None),
+                        ({2: 281}, None), ({2: -5}, None), ({2: 95, 3: 300}, None),
+                        ({}, 0), ({}, 16), ({}, float("nan")), ({}, None), (None, None),
+                        ({2: 90}, 5)]:
+            with self.subTest(svs=svs, hz=hz), self.assertRaises(Refused):
+                sup.change(svs, hz)
+        self.assertEqual(len(oven.writes), n)
+        self.assertEqual(sup.setpoints, {2: 90, 3: 80})
+        self.assertIs(sup.state, State.READY)
+
+    def test_no_belt_run_keeps_its_limit(self):
+        sup, oven = self.run_at_sv({2: 90}, belt_hz=None)
+        for svs, hz in [({2: 101}, None), ({2: 95}, 5)]:
+            with self.assertRaises(Refused):
+                sup.change(svs, hz)
+        sup.change({2: 100})
+
+    def test_cannot_start_heating(self):
+        sup, oven = self.run_at_sv()
+        sup.stop()
+        n = len(oven.writes)
+        with self.assertRaises(Refused):
+            sup.change({2: 170})
+        self.assertEqual(len(oven.writes), n)
+
+    def test_failed_write_is_a_fault(self):
+        for name, prepare in [("card", lambda o: o.silent.add(61)),
+                              ("belt", lambda o: setattr(o, "vfd_silent", True))]:
+            with self.subTest(name):
+                sup, oven = self.run_at_sv()
+                prepare(oven)
+                sup.change({2: 170, 11: 250}, 5.5)
+                self.assertIs(sup.state, State.FAULT)
+                self.assertIn("changing the settings failed", sup.fault)
+                self.assertEqual(oven.cards[51][pr.CMD], pr.CMD_HEAT_OFF)
+                self.assertEqual(oven.cards[51][pr.AL2], 0)
+
+
 class TestStates(unittest.TestCase):
     """The six oven states (replacement-plan.md, "Oven states")."""
 

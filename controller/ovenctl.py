@@ -5,6 +5,9 @@ Through the service (opentorchd must run):
   ovenctl.py status                           state, zones, sensors, belt, run
   ovenctl.py heat --profile F | --sv 100 [--zones 1-12] [--minutes 30] [--belt-hz 5]
                                               start, watch, stop when the time is up
+  ovenctl.py set [11=250 12=-5 ...] [--belt-hz 5.8]
+                                              change the run that `heat` started: a new
+                                              SV, or +N / -N from the SV now
   ovenctl.py watch                            show the readings until Ctrl-C
   ovenctl.py stop                             heat off (also: off)
   ovenctl.py reset                            acknowledge a fault
@@ -277,6 +280,22 @@ def service_heat(path, profile, seconds, user, out=print):
         return last[0]["fault"]
 
 
+def parse_changes(items, setpoints):
+    """['11=250', '12=-5'] and the 12 SVs now -> {'11': 250, '12': 255}."""
+    zones = {}
+    for item in items:
+        zone, eq, value = item.partition("=")
+        try:
+            n, sv = int(zone.lstrip("Zz")), int(value)
+            if not eq or not 1 <= n <= len(setpoints) or str(n) in zones:
+                raise ValueError
+        except ValueError:
+            raise ValueError(f"'{item}' must be like 11=250, 11=+5 or 11=-5, "
+                             "each zone once") from None
+        zones[str(n)] = setpoints[n - 1] + sv if value.strip()[0] in "+-" else sv
+    return zones
+
+
 def service_main(args):
     path = args.socket or default_socket()
     user = getpass.getuser()
@@ -285,7 +304,7 @@ def service_main(args):
             name, setpoints, belt_hz, what = heat_request(args)
             if not confirm(what, args.yes):
                 return
-            profile = Profile(name, setpoints, belt_hz, "cli").as_dict()
+            profile = Profile(name, setpoints, belt_hz, "cli", draft=True).as_dict()
             fault = service_heat(path, profile, args.minutes * 60, user)
             if fault:
                 sys.exit(f"FAULT: {fault}\nAcknowledge it with: ovenctl.py reset")
@@ -302,6 +321,21 @@ def service_main(args):
                     if st["no_heat_off_ack"]:
                         sys.exit(f"NO ACK FROM {', '.join(st['no_heat_off_ack'])}: "
                                  "PRESS THE OVEN'S RED STOP")
+                elif args.cmd == "set":
+                    profile = c.status()["profile"]
+                    if not profile:
+                        raise ValueError("the oven is not heating")
+                    zones = parse_changes(args.changes, profile["setpoints"])
+                    st = c.request("set", zones=zones, belt_hz=args.belt_hz,
+                                   user=user)["status"]
+                    p = st["profile"]
+                    print("Now: " + ", ".join(f"Z{n} {sv}" for n, sv in
+                                              enumerate(p["setpoints"], 1) if sv)
+                          + (f" °C, belt {p['belt_hz']} Hz" if p["belt_hz"] else " °C"))
+                    for name, r in st["zones"].items():
+                        if r and r.get("trips_at_next"):
+                            print(f"  {name} PV {r['pv']}: trips at {r['trips_at']} while it "
+                                  f"cools, then at {r['trips_at_next']}")
                 elif args.cmd == "reset":
                     print("State: " + c.request("reset", user=user)["status"]["state"])
                 elif args.cmd == "belt":
@@ -362,6 +396,9 @@ def main():
     sub.add_parser("off", aliases=["stop"])
     sub.add_parser("watch")
     sub.add_parser("reset")
+    p = sub.add_parser("set")
+    p.add_argument("changes", nargs="*", metavar="ZONE=SV", help="e.g. 11=250 12=-5")
+    p.add_argument("--belt-hz", type=float, help="new conveyor frequency")
     p = sub.add_parser("belt")
     p.add_argument("hz", type=float, help="conveyor frequency, 0 = stop")
     p = sub.add_parser("heat")
@@ -409,7 +446,7 @@ def main():
                          + ", ".join("--" + k.replace("_", "-") for k in given))
         service_main(args)
         return
-    if args.socket or args.cmd in ("watch", "reset", "belt"):
+    if args.socket or args.cmd in ("watch", "reset", "belt", "set"):
         ap.error(f"{'--socket' if args.socket else args.cmd} is for the service, "
                  "not for direct mode (--port or --fake)")
     if args.cmd == "heat":

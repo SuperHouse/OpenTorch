@@ -76,15 +76,17 @@ Written 2026-12-16. Tested on the simulator, **not yet on the oven**. Try it wit
 3. `python3 ovenctl.py heat --profile profiles/aim-m8-sac305.toml --minutes 20` starts a run, shows the readings, and stops the run when the time is up.
 4. `python3 ovenctl.py stop` stops the heat from any terminal.
 
-| Command           | Action                                                                        |
-|-------------------|-------------------------------------------------------------------------------|
-| `status`          | State, zones, sensors, belt, the run, and the number of open UIs              |
-| `heat ...`        | Start, watch, stop. Ctrl-C stops the heat; the service finishes the cool-down |
-| `watch`           | Show the readings. Ctrl-C only leaves; the run goes on                        |
-| `stop` (or `off`) | Heat off                                                                      |
-| `reset`           | Acknowledge a fault                                                           |
-| `belt HZ`         | Run the belt by hand, 0 = stop. Only in IDLE                                  |
+| Command                          | Action                                                                        |
+|----------------------------------|-------------------------------------------------------------------------------|
+| `status`                         | State, zones, sensors, belt, the run, and the number of open UIs              |
+| `heat ...`                       | Start, watch, stop. Ctrl-C stops the heat; the service finishes the cool-down |
+| `set 11=250 12=-5 --belt-hz 5.8` | Change the run in progress: a new SV, or + / - from the SV now                |
+| `watch`                          | Show the readings. Ctrl-C only leaves; the run goes on                        |
+| `stop` (or `off`)                | Heat off                                                                      |
+| `reset`                          | Acknowledge a fault                                                           |
+| `belt HZ`                        | Run the belt by hand, 0 = stop. Only in IDLE                                  |
 
+- **`set` (safety rule 12)** changes SVs and belt speed during a run, for tuning. It works only on a run started as a draft; every run started by `ovenctl.py heat` is one. It cannot turn a zone on or off. The state goes back to `heating` until the zones settle again. When an SV goes down, the over-temperature limit follows the PV down, and `set` shows the limit now and the limit after that. If a card or the drive does not take its new value, the run stops as a fault. Each change is in the run log (`CHANGED` and `settings now`).
 - **No-UI timeout (safety rule 11):** the service stops a run after 5 minutes without a heartbeat. An open `heat` or `watch` sends one every 15 s. If the terminal closes, open `watch` within 5 minutes to keep the run going.
 - **At start-up, and each time the oven is powered up,** the service sends heat-off to every zone. If the belt already runs, the service stops it when the oven is cool.
 - **If the service is ended** (Ctrl-C, SIGTERM), it sends heat-off first. The belt keeps running if the oven is hot. **If it is killed (`kill -9`, a crash of the computer), the cards keep heating** until it starts again: press the oven's red Stop.

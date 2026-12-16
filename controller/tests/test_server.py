@@ -286,6 +286,52 @@ class TestService(ServiceCase):
         self.wait(lambda s: s["state"] == "IDLE")
         self.assert_all_off()
 
+    def test_set_on_a_draft(self):
+        self.start_service()
+        draft = profile(z3=60, z4=60) | {"draft": True, "version": "rev 1"}
+        with self.assertRaisesRegex(ServiceError, "not heating"):
+            self.client.request("set", zones={"3": 55})
+        self.client.request("start", profile=draft)
+        before = self.client.status()
+        st = self.client.request("set", zones={"3": 55}, belt_hz=6, version="rev 2",
+                                 user="jon")["status"]
+        self.assertEqual(st["profile"]["setpoints"][2:4], [55, 60])
+        self.assertEqual((st["profile"]["version"], st["profile"]["belt_hz"]), ("rev 2", 6))
+        self.assertEqual(len(st["run"]["changes"]), 1)
+        self.assertEqual(st["run"]["changes"][0]["user"], "jon")
+        self.assertEqual(before["run"]["changes"], [])
+        self.assertIn("trips_at", st["zones"]["Z3"])
+        self.assertEqual(self.oven.cards[53][pr.SV], 55)
+        for bad in [{"zones": {"5": 60}}, {"zones": {"3": 55.5}}, {"zones": {"x": 55}},
+                    {"zones": [55]}, {"belt_hz": "6"}, {"zones": {"3": True}}, {}]:
+            with self.subTest(bad), self.assertRaises(ServiceError):
+                self.client.request("set", **bad)
+        self.assertTrue(self.client.status()["heating"])
+        self.client.request("stop")
+        with self.assertRaisesRegex(ServiceError, "not heating"):
+            self.client.request("set", zones={"3": 50})
+        text = (self.dir / "logs" / st["run"]["log"]).read_text()
+        self.assertIn("CHANGED: Z3 60->55, belt 5.00->6.00 Hz", text)
+
+    def test_set_refused_for_a_saved_version(self):
+        self.start_service()
+        self.client.request("start", profile=profile(z3=60))
+        with self.assertRaisesRegex(ServiceError, "not a draft"):
+            self.client.request("set", zones={"3": 55})
+        self.assertEqual(self.oven.cards[53][pr.SV], 60)
+
+    def test_set_sent_before_a_stop_does_nothing(self):
+        sup, oven = make()
+        service = Service(sup, tempfile.gettempdir(), out=quiet)
+        sup.step()
+        sup.start({3: 60})
+        change = service.submit("set", {"zones": {"3": 55}})
+        service.submit("stop", {})
+        service._handle_requests(0)
+        self.assertFalse(change.result(0)["ok"])
+        self.assertFalse(sup.heating)
+        self.assertEqual(oven.cards[53][pr.SV], 60)
+
     def test_belt_by_hand(self):
         self.start_service()
         st = self.client.request("belt", hz=6)["status"]
