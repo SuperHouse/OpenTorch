@@ -1,0 +1,489 @@
+"""opentorchd: the supervisor as a service with a Unix socket.
+
+Two threads:
+  - The control loop (Service.serve, the main thread) owns the Supervisor, and
+    with it the serial port. Nothing else touches them.
+  - The socket server (SocketServer, asyncio) talks to the clients. It hands
+    commands to the control loop through a queue, and answers `status` and
+    `heartbeat` itself, so they never wait for the bus.
+
+Protocol: one JSON object per line, in both directions. A request has "cmd",
+and "id" if the client wants it back in the reply. A reply has "ok", and
+"error" when ok is false.
+  status                        {"status": {...}}, see Service._snapshot
+  start {profile, user}         profile: see profile.py
+  stop {user}                   heat off; any client, any state, always sent
+  reset {user}                  acknowledge a fault
+  belt {hz, user}               run or stop (0) the belt by hand, IDLE only
+  heartbeat {client}            a logged-in page or a CLI session is open
+  subscribe                     from now on this connection also gets events
+Events have "event" instead of "ok":
+  poll {status}                 after every poll round
+  state {old, new, why, fault}
+  log {time, text}
+"""
+
+import asyncio
+import json
+import os
+import queue
+import socket
+import stat
+import threading
+import time
+import traceback
+from concurrent.futures import Future
+from datetime import datetime
+from pathlib import Path
+
+from .profile import Profile
+from .runlog import Log
+from .supervisor import Refused, State
+
+CLIENT_SEEN_S = 90          # a client counts as open this long after a heartbeat
+MAX_BACKLOG = 1_000_000     # bytes a slow subscriber may be behind
+MAX_LINE = 65536
+
+
+class Service:
+    """The control loop around one Supervisor."""
+
+    def __init__(self, sup, log_dir, ui_timeout=300, period=2.0, out=print):
+        self.sup = sup
+        self.log_dir = Path(log_dir)
+        self.ui_timeout = ui_timeout
+        self.period = period
+        self.print = out
+        self.publish = lambda event: None       # set by SocketServer
+        self.alive = lambda: True               # false: the socket server has died
+        self.requests = queue.SimpleQueue()     # its put() is safe in a signal handler
+        self.quit = False
+        self.profile = None
+        self.run = None                         # facts of the current or last run
+        self.run_log = None                     # path while a run is logged
+        self._stop_wanted = threading.Event()
+        self._misses_before = 0
+        self._unknown = True                    # what the cards were told is not known
+        self._lock = threading.Lock()           # for the two fields below
+        self._clients = {}                      # heartbeat client -> last seen
+        self._last_beat = time.monotonic()
+        sup.out = self._out
+        sup.on_state = self._on_state
+        self.snapshot = self._snapshot()
+
+    # --------------------------------------------- called from other threads
+
+    def submit(self, cmd, request):
+        """Queue a command for the control loop. The Future gets the reply."""
+        fut = Future()
+        self.requests.put((cmd, request, fut))
+        if cmd == "stop":
+            self._stop_wanted.set()             # after put(): see _handle_requests
+        return fut
+
+    def heartbeat(self, client):
+        with self._lock:
+            self._clients[client] = self._last_beat = time.monotonic()
+
+    def shut_down(self, *_):
+        """Also the signal handler."""
+        self.quit = True
+        self.requests.put(None)                 # wake the loop
+
+    # ----------------------------------------------------------- the loop
+
+    def serve(self):
+        """Run until shut_down(). Every way out sends heat-off (unless the
+        oven has no power)."""
+        due = time.monotonic()
+        try:
+            while not self.quit:
+                if not self.alive():
+                    raise RuntimeError("the socket server has died")
+                self._handle_requests(due - time.monotonic())
+                if not self.quit and time.monotonic() >= due:
+                    due = time.monotonic() + self.period
+                    self.tick()
+        finally:
+            self.quit = True
+            if self.sup.state is not State.OFF:
+                self._finish("service stopped", "opentorchd stopped")
+            if self.sup.belt is not None:
+                self._out("the conveyor is left running; opentorchd stops it once the oven "
+                          "is cool when it runs again")
+            self._end_log()
+            while True:
+                try:
+                    item = self.requests.get_nowait()
+                except queue.Empty:
+                    break
+                if item:
+                    self._reply(item[2], error="opentorchd is stopping")
+
+    def tick(self):
+        sup = self.sup
+        try:
+            if sup.step(abort=lambda: self._stop_wanted.is_set() or self.quit) is None:
+                return
+            if sup.bus_silent:
+                self._unknown = True
+            elif self._unknown:
+                self._unknown = False
+                sup.take_over("oven found powered")
+            self._check_heartbeat()
+        except Exception as e:
+            # a bug must not leave the oven heating with nobody in control
+            traceback.print_exc()
+            sup.trip(f"internal error: {e!r}")
+        if not sup.heating and (sup.state in (State.IDLE, State.OFF) or self._cold()):
+            self._end_log()
+        self.snapshot = self._snapshot()
+        self.publish({"event": "poll", "status": self.snapshot})
+
+    def _cold(self):
+        """A latched fault, with nothing left to cool or to turn off."""
+        sup = self.sup
+        return not sup.pending_off and sup.belt is None and sup._cooled(
+            {z.zone: sup.last.get(z.name) for z in sup.zones})
+
+    def _check_heartbeat(self):
+        """Safety rule 11: nobody is watching, so stop the run."""
+        if self.sup.heating and self._beat_age() > self.ui_timeout:
+            self._finish("no UI", f"no UI for {self.ui_timeout / 60:g} min")
+
+    def _beat_age(self):
+        with self._lock:
+            return time.monotonic() - self._last_beat
+
+    # ----------------------------------------------------------- commands
+
+    def _handle_requests(self, wait):
+        # Cleared before the queue is read, so a stop that comes in from here
+        # on is either read below or aborts the next poll round.
+        self._stop_wanted.clear()
+        items = []
+        try:
+            items.append(self.requests.get(timeout=max(0.0, wait)))
+            while True:
+                items.append(self.requests.get_nowait())
+        except queue.Empty:
+            pass
+        items = [i for i in items if i]
+        stops = [k for k, i in enumerate(items) if i[0] == "stop"]
+        if stops:
+            # A stop goes first, and a start sent before it must not run after it.
+            for k in stops:
+                self._execute(*items[k])
+        for k, (cmd, request, fut) in enumerate(items):
+            if cmd == "stop":
+                continue
+            if cmd == "start" and stops and k < stops[-1]:
+                self._reply(fut, error="a stop was sent after this start")
+            else:
+                self._execute(cmd, request, fut)
+
+    def _execute(self, cmd, request, fut):
+        error = None
+        try:
+            getattr(self, f"_cmd_{cmd}")(request)
+        except (Refused, ValueError) as e:
+            error = str(e)
+        except Exception as e:
+            traceback.print_exc()
+            error = f"internal error: {e!r}"
+            self.sup.trip(error)
+        self.snapshot = self._snapshot()
+        self._reply(fut, error)
+
+    def _reply(self, fut, error=None):
+        if fut.set_running_or_notify_cancel():
+            fut.set_result({"ok": False, "error": error} if error else
+                           {"ok": True, "status": self.snapshot})
+
+    def _cmd_start(self, request):
+        sup = self.sup
+        profile = Profile.parse(request.get("profile"))
+        if sup.heating or sup.state in (State.OFF, State.FAULT):
+            sup.start(profile.setpoints, profile.belt_hz)    # refuses, with the reason
+            return
+        old_log = sup.log
+        try:
+            path = self._new_log_path()
+            sup.log = Log(path)
+        except OSError as e:
+            raise Refused(f"the run log cannot be written: {e}") from None
+        user = str(request.get("user") or "")
+        sup.event(f"start requested{f' by {user}' if user else ''}: profile "
+                  f"{json.dumps(profile.as_dict(), ensure_ascii=False)}")
+        try:
+            sup.start(profile.setpoints, profile.belt_hz)
+        except Refused as e:
+            sup.event(f"start refused: {e}")
+            sup.log.close()
+            path.unlink(missing_ok=True)
+            sup.log = old_log            # a refused restart goes on in the old log
+            raise
+        except BaseException:
+            self.run_log = path
+            raise
+        old_log.close()
+        self.run_log = path
+        with self._lock:
+            self._last_beat = time.monotonic()      # someone is there
+        self.profile = profile
+        self._misses_before = self._misses()
+        self.run = {"log": path.name, "user": user, "started": _now(),
+                    "ready": None, "ended": None, "end_reason": None,
+                    "end_text": None, "misses": 0}
+        if sup.state is State.FAULT:                # heat-on failed
+            self._run_ended("fault", sup.fault)
+
+    def _cmd_stop(self, request):
+        user = str(request.get("user") or "")
+        self._finish("stopped", "stop" + (f" by {user}" if user else ""))
+
+    def _cmd_reset(self, request):
+        if self.sup.state is not State.FAULT:
+            raise Refused("there is no fault")
+        self.sup.reset()
+
+    def _cmd_belt(self, request):
+        hz = request.get("hz")
+        if type(hz) not in (int, float):
+            raise ValueError("hz must be a number (0 = stop)")
+        self.sup.run_belt(hz)
+
+    def _finish(self, reason, text):
+        was_heating = self.sup.heating
+        self.sup.stop(text)
+        if was_heating:
+            self._run_ended(reason, text)
+
+    # ------------------------------------------------------ events and logs
+
+    def _run_ended(self, reason, text):
+        if self.run and not self.run["ended"]:
+            self._count_misses()
+            self.run |= {"ended": _now(), "end_reason": reason, "end_text": text}
+
+    def _misses(self):
+        return sum(st["missed"] for st in self.sup.stats.values())
+
+    def _count_misses(self):
+        if self.run and not self.run["ended"]:
+            self.run["misses"] = self._misses() - self._misses_before
+
+    def _on_state(self, old, new, why):
+        if new is State.READY and self.run and not self.run["ready"]:
+            self.run["ready"] = _now()
+        elif new is State.FAULT:
+            self._run_ended("fault", why)
+        self.snapshot = self._snapshot()
+        self.publish({"event": "state", "old": old.name, "new": new.name, "why": why,
+                      "fault": self.sup.fault})
+
+    def _out(self, text):
+        try:
+            self.print(text)
+        except OSError:
+            pass                                # stdout has gone; keep controlling
+        self.publish({"event": "log", "time": _now(), "text": str(text)})
+
+    def _new_log_path(self):
+        self.log_dir.mkdir(parents=True, exist_ok=True)
+        base = self.log_dir / f"run-{datetime.now():%Y%m%d-%H%M%S}"
+        path, n = base.with_suffix(".csv"), 1
+        while path.exists():
+            n += 1
+            path = Path(f"{base}-{n}.csv")
+        return path
+
+    def _end_log(self):
+        if self.run_log:
+            self.sup.log.close()
+            self.sup.log, self.run_log = Log(None), None
+
+    def _snapshot(self):
+        """Everything a client can show. A new dict each time, never changed."""
+        sup = self.sup
+        last = sup.last
+        self._count_misses()
+
+        def temps(r):
+            return {"pv": r.pv, "out": r.out} if r else None
+        zones = {}
+        for z in sup.zones:
+            r = last.get(z.name)
+            zones[z.name] = temps(r) | {"sv": r.sv} if r else None
+        sensors = {}
+        for s in sup.sensors:
+            r = last.get(s.name)
+            sensors[s.name] = temps(r) | {"open": r.open} if r else None
+        v = last.get(sup.vfd.name)
+        with self._lock:
+            now = time.monotonic()
+            clients = sum(now - t < CLIENT_SEEN_S for t in self._clients.values())
+            for c in [c for c, t in self._clients.items() if now - t >= CLIENT_SEEN_S]:
+                del self._clients[c]
+            beat_age = now - self._last_beat
+        return {
+            "time": _now(),
+            "state": sup.state.name,
+            "fault": sup.fault,
+            "heating": sup.heating,
+            "zones": zones,
+            "sensors": sensors,
+            "belt": {"wanted_hz": sup.belt, "state": v["state"], "command_hz": v["Fcmd"],
+                     "output_hz": v["Fout"], "error": v["error"]} if v else None,
+            "profile": self.profile.as_dict() if self.profile else None,
+            "run": dict(self.run) if self.run else None,
+            "logging": self.run_log is not None and sup.log.w is not None,
+            "no_heat_off_ack": [z.name for z in sup.pending_off],
+            "port_error": sup.bus.port_error,
+            "clients": clients,
+            "stops_in_s": round(max(0, self.ui_timeout - beat_age)) if sup.heating else None,
+        }
+
+
+def _now():
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+class SocketServer:
+    """Serves one Service on a Unix socket, in a thread of its own."""
+
+    COMMANDS = ("start", "stop", "reset", "belt")       # for the control loop
+
+    def __init__(self, service, path):
+        self.service = service
+        self.path = Path(path)
+        self.subscribers = set()
+        self._sock = self._bind()
+        self._loop = asyncio.new_event_loop()
+        self._closing = asyncio.Event()
+        self._thread = threading.Thread(target=self._run, name="socket", daemon=True)
+        service.publish = self.publish
+        service.alive = self._thread.is_alive
+        ready = threading.Event()
+        self._loop.call_soon(ready.set)         # runs once the loop does
+        self._thread.start()
+        if not ready.wait(5):
+            raise OSError("the socket server did not start")
+
+    def _bind(self):
+        if self.path.exists():
+            if not stat.S_ISSOCK(self.path.stat().st_mode):
+                raise OSError(f"{self.path} exists and is not a socket")
+            with socket.socket(socket.AF_UNIX) as s:
+                try:
+                    s.connect(str(self.path))
+                except OSError:
+                    self.path.unlink()          # left by a service that was killed
+                else:
+                    raise OSError(f"opentorchd is already running on {self.path}")
+        self.path.parent.mkdir(mode=0o750, parents=True, exist_ok=True)
+        s = socket.socket(socket.AF_UNIX)
+        s.setblocking(False)
+        old = os.umask(0o117)                   # owner and group only
+        try:
+            s.bind(str(self.path))
+        finally:
+            os.umask(old)
+        s.listen(100)                           # clients can connect from here on
+        return s
+
+    def close(self):
+        if self._thread.is_alive():
+            # run_forever() may not have begun yet; the event covers both
+            self._loop.call_soon_threadsafe(self._closing.set)
+            self._thread.join(5)
+        self.path.unlink(missing_ok=True)
+
+    def publish(self, event):
+        """Called from the control loop."""
+        if self._thread.is_alive():
+            line = _line(event)
+            try:
+                self._loop.call_soon_threadsafe(self._broadcast, line)
+            except RuntimeError:
+                pass                            # the loop is closing
+
+    def _run(self):
+        asyncio.set_event_loop(self._loop)
+        try:
+            self._loop.run_until_complete(self._serve())
+        finally:
+            tasks = asyncio.all_tasks(self._loop)
+            for t in tasks:
+                t.cancel()
+            self._loop.run_until_complete(asyncio.gather(*tasks, return_exceptions=True))
+            self._loop.close()
+
+    async def _serve(self):
+        server = await asyncio.start_unix_server(self._client, sock=self._sock,
+                                                 limit=MAX_LINE)
+        await self._closing.wait()
+        server.close()
+
+    def _broadcast(self, line):
+        for w in list(self.subscribers):
+            if w.transport.get_write_buffer_size() > MAX_BACKLOG:
+                self.subscribers.discard(w)
+                w.transport.abort()             # it does not read: let it go
+            else:
+                w.write(line)
+
+    async def _client(self, reader, writer):
+        try:
+            while True:
+                try:
+                    line = await reader.readline()
+                except ValueError:              # longer than MAX_LINE
+                    writer.write(_line({"ok": False, "error": "request too long"}))
+                    await writer.drain()
+                    return
+                if not line:
+                    return
+                writer.write(_line(await self._answer(line, writer)))
+                await writer.drain()
+        except (ConnectionError, asyncio.CancelledError):
+            pass
+        finally:
+            self.subscribers.discard(writer)
+            writer.close()
+
+    async def _answer(self, line, writer):
+        try:
+            request = json.loads(line)
+            if not isinstance(request, dict):
+                raise ValueError
+        except ValueError:
+            return {"ok": False, "error": "a request is one JSON object per line"}
+        cmd = request.get("cmd")
+        service = self.service
+        if cmd in self.COMMANDS:
+            if service.quit:
+                reply = {"ok": False, "error": "opentorchd is stopping"}
+            else:
+                # shielded: a client that goes away does not cancel its command
+                reply = await asyncio.shield(
+                    asyncio.wrap_future(service.submit(cmd, request)))
+        elif cmd == "status":
+            reply = {"ok": True, "status": service.snapshot}
+        elif cmd == "subscribe":
+            self.subscribers.add(writer)
+            reply = {"ok": True, "status": service.snapshot}
+        elif cmd == "heartbeat":
+            client = request.get("client")
+            if isinstance(client, str) and client:
+                service.heartbeat(client)
+                reply = {"ok": True}
+            else:
+                reply = {"ok": False, "error": "client must be a name"}
+        else:
+            reply = {"ok": False, "error": f"unknown command {cmd!r}"}
+        return reply | {"id": request["id"]} if "id" in request else reply
+
+
+def _line(obj):
+    return json.dumps(obj, ensure_ascii=False).encode() + b"\n"

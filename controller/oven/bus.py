@@ -5,10 +5,17 @@ the conveyor VFD at 9600 7N2 (Modbus ASCII). The port is switched to VFD
 settings for one exchange and straight back to card settings.
 
 Writes are refused unless the Bus is created with read_only=False.
+
+The port is opened exclusively, so a second program of this project cannot
+open it (safety rule 6: one master on the bus). If the adapter is unplugged,
+every exchange fails with PortLost until it is back; the port is then opened
+again by itself.
 """
 
+import termios
 import time
-from collections import Counter
+from collections import Counter, deque
+from contextlib import contextmanager
 
 import serial
 
@@ -30,6 +37,10 @@ class BadFrame(BusError):
     pass
 
 
+class PortLost(BusError):
+    """The serial port itself failed (adapter unplugged?)."""
+
+
 class DeviceException(BusError):
     """The device answered with a Modbus exception."""
 
@@ -44,15 +55,39 @@ class Bus:
         self.timeout = timeout
         self.gap = gap
         self.echo = echo
-        self.ser = serial_factory(port, timeout=0.02, **CARD_SETTINGS)
+        self.port_error = None      # why the port is closed, or None
+        self._open = lambda: serial_factory(port, timeout=0.02, exclusive=True,
+                                            **CARD_SETTINGS)
+        self.ser = self._open()
         self.mode = "card"
         self.stats = Counter()
-        self.latency_ms = []
+        self.latency_ms = deque(maxlen=20000)    # about the last 45 minutes
         self._last = 0.0
         self._pending_echo = b""
 
     def close(self):
-        self.ser.close()
+        if self.ser:
+            self.ser.close()
+
+    @contextmanager
+    def _port(self):
+        """Around every exchange: open a lost port again, and turn a port
+        failure into a BusError, so that the comms-loss rules see it."""
+        try:
+            if self.ser is None:
+                self.ser = self._open()
+                self.mode, self.port_error = "card", None
+            yield
+        except (OSError, termios.error) as e:       # SerialException is an OSError
+            self.port_error = str(e)
+            self.stats["port_error"] += 1
+            if self.ser:
+                try:
+                    self.ser.close()
+                except (OSError, termios.error):
+                    pass
+            self.ser = None
+            raise PortLost(f"serial port: {e}") from None
 
     # ------------------------------------------------------------ cards
 
@@ -75,7 +110,8 @@ class Bus:
 
     def _card_exchange(self, req, addr, func):
         try:
-            return self._card_exchange_inner(req, addr, func)
+            with self._port():
+                return self._card_exchange_inner(req, addr, func)
         except BadFrame:
             self.stats["bad_frame"] += 1
             self._last = time.monotonic()
@@ -124,6 +160,10 @@ class Bus:
         self._vfd_exchange(pr.vfd_write_request(reg, value, slave), slave, 6)
 
     def _vfd_exchange(self, req, slave, func):
+        with self._port():
+            return self._vfd_exchange_switched(req, slave, func)
+
+    def _vfd_exchange_switched(self, req, slave, func):
         self._set_mode("vfd")
         try:
             return self._vfd_exchange_inner(req, slave, func)

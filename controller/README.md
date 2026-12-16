@@ -13,10 +13,14 @@ Current stage: **Phase 1 done** (2026-11-04). The Phase 2/3 device and superviso
 | `probe.py` | Phase 0 script: snapshot or timed monitor of all cards and the VFD. Read-only. |
 | `oven/devices.py` | `ZoneCard`, `SensorCard`, `Vfd`: typed reads and writes (SV and AL2 writes are read back). |
 | `oven/supervisor.py` | `Supervisor`: the six oven states (OFF, IDLE, HEATING, READY, COOLING, FAULT) and the safety rules (see its docstring). |
+| `opentorchd.py` | The service: owns the serial port, runs the supervisor, writes the run logs and serves clients on a Unix socket. See "The service" below. |
+| `oven/server.py` | The service's control loop and socket server. The protocol is in its docstring. |
+| `oven/client.py` | Socket client, used by `ovenctl.py` and later the UI. Imports nothing from the bus or supervisor. |
+| `oven/profile.py` | Checks the settings for a run (12 SVs, belt speed), from a TOML file or the socket. |
 | `oven/runlog.py` | CSV run log, shared by `phase1.py` and `ovenctl.py`. |
 | `profile_report.py` | Checks a probe trace from a run log against the paste's reflow window (AIM M8 / SAC305): finds each pass of the probe and reports peak, time above liquidus, 40 °C to peak, ramp, soak and cooling. No serial port needed. See "Profiling" below. |
 | `profiles/` | Profiles for `ovenctl.py heat --profile`: SV per zone and belt speed. `aim-m8-sac305.toml` is the production paste's first trial (unverified). |
-| `ovenctl.py` | Phase 2/3 command line on the supervisor: status, off, multi-zone heat with hold and a missed-reply report. |
+| `ovenctl.py` | Command line: a client of the service, or direct mode with `--port` / `--fake` (status, off, multi-zone heat with hold and a missed-reply report). |
 | `phase1.py` | Phase 1 script: status, heat off, single-zone heat test (with zone 1 as the heater-contactor enable), master cut-off test, stack lamp, VFD run/stop, watch. See "Phase 1" below. |
 | `logs/` | CSV log of every heat test and watch run on the oven. |
 | `tests/` | Unit tests. `fake_oven.py` simulates the bus (also used by `--fake`), including the heater contactor (no zone heats unless zone 1 runs with AL2 = 400) when `require_contactor` is set. |
@@ -63,7 +67,36 @@ Heat-test safety (details in the `phase1.py` docstring): the SV is capped at 100
 
 If heat-off ever reports NO ACK: press the oven's red Stop.
 
-## Multi-zone heat and the reliability run (`ovenctl.py`)
+## The service (`opentorchd.py`)
+
+Written 2026-12-16. Tested on the simulator, **not yet on the oven**. Try it without the oven first: replace `--port P` with `--fake`.
+
+1. In one terminal: `python3 opentorchd.py --port P`. Leave it open. It shows every event.
+2. In a second terminal: `python3 ovenctl.py status`. No `--port`: `ovenctl.py` then talks to the service.
+3. `python3 ovenctl.py heat --profile profiles/aim-m8-sac305.toml --minutes 20` starts a run, shows the readings, and stops the run when the time is up.
+4. `python3 ovenctl.py stop` stops the heat from any terminal.
+
+| Command           | Action                                                                        |
+|-------------------|-------------------------------------------------------------------------------|
+| `status`          | State, zones, sensors, belt, the run, and the number of open UIs              |
+| `heat ...`        | Start, watch, stop. Ctrl-C stops the heat; the service finishes the cool-down |
+| `watch`           | Show the readings. Ctrl-C only leaves; the run goes on                        |
+| `stop` (or `off`) | Heat off                                                                      |
+| `reset`           | Acknowledge a fault                                                           |
+| `belt HZ`         | Run the belt by hand, 0 = stop. Only in IDLE                                  |
+
+- **No-UI timeout (safety rule 11):** the service stops a run after 5 minutes without a heartbeat. An open `heat` or `watch` sends one every 15 s. If the terminal closes, open `watch` within 5 minutes to keep the run going.
+- **At start-up, and each time the oven is powered up,** the service sends heat-off to every zone. If the belt already runs, the service stops it when the oven is cool.
+- **If the service is ended** (Ctrl-C, SIGTERM), it sends heat-off first. The belt keeps running if the oven is hot. **If it is killed (`kill -9`, a crash of the computer), the cards keep heating** until it starts again: press the oven's red Stop.
+- **Only one program can open the port.** It is locked, also for `probe.py`, `phase1.py` and `ovenctl.py --port`.
+- **An unplugged adapter** is a comms-loss fault while heating. The service opens the port again by itself when the adapter is back.
+- Each run has its own log, `logs/run-<date>-<time>.csv`, from the start request to the end of the cool-down.
+- The socket is `$OPENTORCH_SOCKET`, else `/run/opentorch/supervisor.sock` if that folder exists (the Pi), else `~/.opentorch/supervisor.sock`.
+- The limits and the timeout can be set in a TOML file (`--config`, see `opentorchd.py --help`). A wrong key is an error.
+
+**First oven test of the service:** belt clear, lid closed, no boards. Run `heat --sv 60 --minutes 5`, and check the stack light and the contactor. During a second run, stop it with `ovenctl.py stop` from another terminal. Then start a run, close its terminal, and check that the service stops it 5 minutes later.
+
+## Multi-zone heat and the reliability run (`ovenctl.py`, direct mode)
 
 Same set-up as above. `ovenctl.py` drives the oven through the supervisor, which applies the safety rules on every poll:
 

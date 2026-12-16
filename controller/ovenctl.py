@@ -1,11 +1,27 @@
 #!/usr/bin/env python3
-"""Command-line control of the R350 through the supervisor (Phase 2/3).
+"""Command-line control of the R350.
 
+Through the service (opentorchd must run):
+  ovenctl.py status                           state, zones, sensors, belt, run
+  ovenctl.py heat --profile F | --sv 100 [--zones 1-12] [--minutes 30] [--belt-hz 5]
+                                              start, watch, stop when the time is up
+  ovenctl.py watch                            show the readings until Ctrl-C
+  ovenctl.py stop                             heat off (also: off)
+  ovenctl.py reset                            acknowledge a fault
+  ovenctl.py belt HZ                          run the belt by hand (0 = stop), IDLE only
+An open `heat` or `watch` counts as an open UI (safety rule 11): it keeps a run
+going. Ctrl-C in `heat` stops the run; Ctrl-C in `watch` only leaves. If the
+terminal closes, the run goes on and the service stops it after 5 minutes,
+unless another UI or `watch` is open by then.
+
+Direct mode, where this program opens the serial port itself (opentorchd must
+not run; the port is locked):
   ovenctl.py --port P status                  zone PV/OUT/SV, sensors, VFD (read only)
   ovenctl.py --port P off                     heat off to every zone, zone 1 first
-  ovenctl.py --port P heat --sv 100 [--zones 1-12] [--minutes 30] [--belt-hz 5]
-                                              heat zones, hold, stop; report missed replies
+  ovenctl.py --port P heat ...                as above; report missed replies
   ovenctl.py --fake ...                       the same against the simulated oven
+
+The rest is about direct mode.
 
 The safety rules are in oven/supervisor.py. Every exit (time up, fault,
 Ctrl-C, closing the terminal, an error) sends heat-off to zone 1 first, then
@@ -21,6 +37,8 @@ disconnected, belt clear. Know where the red Stop / E-stop is.
 """
 
 import argparse
+import getpass
+import os
 import signal
 import sys
 import time
@@ -30,6 +48,8 @@ from pathlib import Path
 
 from oven import protocol as pr
 from oven.bus import Bus, BusError
+from oven.client import Client, ServiceError, ServiceLost, default_socket
+from oven.profile import Profile
 from oven.runlog import Log
 from oven.supervisor import Limits, Refused, Supervisor
 
@@ -54,17 +74,12 @@ def load_profile(path):
     `setpoints` lists all 12 zones in order; 0 leaves a zone off. The SV
     limits are checked by Supervisor.start()."""
     with open(path, "rb") as f:
-        p = tomllib.load(f)
-    svs = p.get("setpoints")
-    if not isinstance(svs, list) or len(svs) != len(pr.ZONE_ADDRS) \
-            or not all(isinstance(sv, int) and sv >= 0 for sv in svs):
-        raise ValueError(f"{path}: setpoints must list {len(pr.ZONE_ADDRS)} whole "
-                         "numbers, zones 1-12 in order (0 = zone off)")
-    hz = p.get("belt_hz")
-    if hz is not None and not isinstance(hz, (int, float)):
-        raise ValueError(f"{path}: belt_hz must be a number")
-    return (p.get("name", Path(path).stem),
-            {z: sv for z, sv in enumerate(svs, 1) if sv}, hz)
+        data = tomllib.load(f)
+    try:
+        p = Profile.parse(data, default_name=Path(path).stem)
+    except ValueError as e:
+        raise ValueError(f"{path}: {e}") from None
+    return p.name, p.setpoints, p.belt_hz
 
 
 def print_header(sup, out=print):
@@ -165,6 +180,164 @@ def status(sup, out=print):
         if v else "VFD: no reply")
 
 
+# ------------------------------------------------------------ through the service
+
+HEARTBEAT_S = 15     # how often an open `heat` or `watch` reports itself
+
+
+def show_status(st, out=print):
+    out(f"State: {st['state']}" + (f" ({st['fault']})" if st["fault"] else ""))
+    if st["port_error"]:
+        out(f"Serial port: {st['port_error']}")
+    if st["no_heat_off_ack"]:
+        out(f"NO ACK TO HEAT-OFF FROM {', '.join(st['no_heat_off_ack'])}: "
+            "PRESS THE OVEN'S RED STOP")
+    out(f"{'dev':<4} {'PV':>5} {'OUT%':>5} {'SV':>5}")
+    for name, r in {**st["zones"], **st["sensors"]}.items():
+        out(f"{name:<4} " + ("   -- no reply" if r is None else
+                             f"{r['pv']:>5} {r['out']:>5} {r.get('sv', ''):>5}"
+                             + ("  open thermocouple" if r.get("open") else "")))
+    b = st["belt"]
+    out(f"Belt: {b['state']}, command {b['command_hz']:.2f} Hz, output {b['output_hz']:.2f} Hz, "
+        f"error {b['error']}" if b else "Belt: no reply")
+    if st["run"]:
+        r = st["run"]
+        out(f"{'Run' if r['ended'] is None else 'Last run'}: '{st['profile']['name']}', "
+            f"started {r['started']}" + (f" by {r['user']}" if r["user"] else "")
+            + (f", ended {r['ended']} ({r['end_text']})" if r["ended"] else "")
+            + f", {r['misses']} missed replies, log {r['log']}")
+    out(f"Open UIs: {st['clients']}" + (
+        f"; the run stops in {st['stops_in_s']} s if none reports" if st["heating"] else ""))
+
+
+def event_lines(event, t0):
+    """What to print for one event of the service."""
+    if event["event"] == "log":
+        return [event["text"]]              # it starts with its time
+    if event["event"] != "poll":
+        return []                           # a state change is in the log too
+    st = event["status"]
+    cells = ["--" if r is None else "open" if r.get("open") else r["pv"]
+             for r in {**st["zones"], **st["sensors"]}.values()]
+    b = st["belt"]
+    return [f"{datetime.now():%H:%M:%S} {time.monotonic() - t0:5.0f}  "
+            f"{st['state'].replace('FAULT', 'fault').lower():<7}  "
+            + " ".join(f"{c:>5}" for c in cells)
+            + f"  {'--' if b is None else format(b['output_hz'], '.2f'):>5}"]
+
+
+def follow(path, on_status, out=print):
+    """Print the service's events and send heartbeats until on_status(status)
+    returns true (called with every status)."""
+    name = f"ovenctl-{os.getpid()}"
+    with Client(path, timeout=30) as events, Client(path) as control:
+        st = events.subscribe()
+        out("time      t(s)  state    " + " ".join(
+            f"{n:>5}" for n in [*st["zones"], *st["sensors"]]) + "   belt")
+        t0, beat = time.monotonic(), float("-inf")
+        for event in events.events():
+            if time.monotonic() - beat >= HEARTBEAT_S:
+                control.request("heartbeat", client=name)
+                beat = time.monotonic()
+            for line in event_lines(event, t0):
+                out(line)
+            if event["event"] == "poll" and on_status(event["status"]):
+                return
+
+
+def service_heat(path, profile, seconds, user, out=print):
+    """Start a run, stop it after `seconds`, watch the cool-down. Returns the
+    fault, or None."""
+    with Client(path) as control:
+        started = control.request("start", profile=profile, user=user)["status"]
+        log = started["run"]["log"]
+        out(f"Started, log {log}")
+        end = time.monotonic() + seconds
+        last = [started]
+        stopped = []
+
+        def on_status(st):
+            last[0] = st
+            if not st["run"] or st["run"]["log"] != log:
+                return True                 # somebody started another run
+            if st["heating"] and time.monotonic() >= end and not stopped:
+                stopped.append(1)
+                control.request("stop", user=f"{user} (time is up)")
+            return st["state"] in ("FAULT", "IDLE", "OFF")
+        try:
+            follow(path, on_status, out)
+        except KeyboardInterrupt:
+            st = control.status()
+            if st["heating"] and st["run"]["log"] == log:
+                control.request("stop", user=f"{user} (Ctrl-C)")
+                out("\nheat is off; opentorchd cools the oven down")
+            else:
+                out("\nleft; opentorchd finishes the cool-down")
+            return None
+        return last[0]["fault"]
+
+
+def service_main(args):
+    path = args.socket or default_socket()
+    user = getpass.getuser()
+    try:
+        if args.cmd == "heat":
+            name, setpoints, belt_hz, what = heat_request(args)
+            if not confirm(what, args.yes):
+                return
+            profile = Profile(name, setpoints, belt_hz, "cli").as_dict()
+            fault = service_heat(path, profile, args.minutes * 60, user)
+            if fault:
+                sys.exit(f"FAULT: {fault}\nAcknowledge it with: ovenctl.py reset")
+        elif args.cmd == "watch":
+            try:
+                follow(path, lambda st: False)
+            except KeyboardInterrupt:
+                print()
+        else:
+            with Client(path) as c:
+                if args.cmd in ("stop", "off"):
+                    st = c.request("stop", user=user)["status"]
+                    print(f"Heat off. State: {st['state']}")
+                    if st["no_heat_off_ack"]:
+                        sys.exit(f"NO ACK FROM {', '.join(st['no_heat_off_ack'])}: "
+                                 "PRESS THE OVEN'S RED STOP")
+                elif args.cmd == "reset":
+                    print("State: " + c.request("reset", user=user)["status"]["state"])
+                elif args.cmd == "belt":
+                    c.request("belt", hz=args.hz, user=user)
+                    print(f"Belt {f'runs at {args.hz} Hz' if args.hz else 'stopped'}")
+                else:
+                    show_status(c.status())
+    except (ServiceError, ValueError) as e:
+        sys.exit(f"Refused: {e}")
+    except ServiceLost as e:
+        sys.exit(f"{e}\n" + (
+            "If a run was going, the service stops it by itself when no UI is open."
+            if args.cmd in ("heat", "watch") else
+            "Start opentorchd, or use --port P for direct mode."))
+
+
+def heat_request(args):
+    """The `heat` arguments -> (name, setpoints, belt Hz or None, question)."""
+    if args.profile:
+        name, setpoints, profile_hz = load_profile(args.profile)
+        what = f"Run profile '{name}': " + ", ".join(
+            f"Z{z} {sv}" for z, sv in setpoints.items()) + " °C,"
+    else:
+        setpoints = {z: args.sv for z in parse_zones(args.zones)}
+        name, profile_hz = f"zones {args.zones} at {args.sv} °C", None
+        what = f"Heat zone(s) {args.zones} to {args.sv} °C"
+    belt_hz = None if args.no_belt else args.belt_hz or profile_hz or BELT_HZ
+    belt = ("Conveyor: NOT RUN." if belt_hz is None else
+            f"Conveyor runs at {belt_hz} Hz from before heat-on until every "
+            f"zone has cooled (about {args.belt_cool or Limits.belt_cool_pv} °C): the belt "
+            "must be clear.")
+    return name, setpoints, belt_hz, (
+        f"{what} and hold for {args.minutes} min"
+        + ("" if 1 in setpoints else " (zone 1 runs as the enable only)") + f".\n{belt}")
+
+
 def confirm(text, assume_yes):
     if assume_yes:
         return True
@@ -176,15 +349,21 @@ def _raise_interrupt(signum, frame):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--port", help="serial device, e.g. /dev/cu.usbserial-XXXX")
-    ap.add_argument("--fake", action="store_true", help="use a simulated oven")
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--socket", help=f"opentorchd's socket (default {default_socket()})")
+    ap.add_argument("--port", help="direct mode: serial device, e.g. /dev/cu.usbserial-XXXX")
+    ap.add_argument("--fake", action="store_true", help="direct mode with a simulated oven")
     ap.add_argument("--timeout", type=float, default=0.3, help="reply timeout, s")
     ap.add_argument("--gap", type=float, default=0.05, help="idle time between transactions, s")
     ap.add_argument("--yes", action="store_true", help="skip the confirmation prompt")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status")
-    sub.add_parser("off")
+    sub.add_parser("off", aliases=["stop"])
+    sub.add_parser("watch")
+    sub.add_parser("reset")
+    p = sub.add_parser("belt")
+    p.add_argument("hz", type=float, help="conveyor frequency, 0 = stop")
     p = sub.add_parser("heat")
     which = p.add_mutually_exclusive_group(required=True)
     which.add_argument("--sv", type=int,
@@ -194,46 +373,64 @@ def main():
     p.add_argument("--zones", default="all",
                    help="with --sv: e.g. all, 1-12, 2,4,6 (default all)")
     p.add_argument("--minutes", type=float, default=30, help="hold time (default 30)")
-    p.add_argument("--after", type=float, default=120,
+    direct = p.add_argument_group("direct mode only (the service has its own configuration)")
+    direct.add_argument("--after", type=float,
                    help="seconds to watch after heat off, at least (default 120)")
     p.add_argument("--belt-hz", type=float,
                    help=f"conveyor frequency while hot (default: the profile's, else "
                         f"{BELT_HZ}; max {Limits.max_belt_hz})")
     p.add_argument("--no-belt", action="store_true",
                    help=f"leave the conveyor alone (SV up to {Limits.max_sv_no_belt} °C only)")
-    p.add_argument("--belt-cool", type=int, default=Limits.belt_cool_pv,
+    direct.add_argument("--belt-cool", type=int,
                    help="after heat off, stop the belt once every zone is below this, °C "
                         f"(default {Limits.belt_cool_pv})")
-    p.add_argument("--margin", type=int, default=Limits.overtemp_margin,
-                   help="over-temperature margin above SV, °C")
-    p.add_argument("--fail-polls", type=int, default=Limits.comms_fail_polls,
-                   help="failed polls in a row of one zone that count as comms loss")
-    p.add_argument("--no-sensors", dest="sensors", action="store_false",
+    direct.add_argument("--margin", type=int,
+                   help=f"over-temperature margin above SV, °C (default {Limits.overtemp_margin})")
+    direct.add_argument("--fail-polls", type=int,
+                   help="failed polls in a row of one zone that count as comms loss "
+                        f"(default {Limits.comms_fail_polls})")
+    direct.add_argument("--no-sensors", action="store_true",
                    help="do not poll the profile sensors T1-T4")
-    p.add_argument("--vfd-every", type=int, default=5,
+    direct.add_argument("--vfd-every", type=int,
                    help="read the VFD status every N polls, 0 = never (default 5)")
-    p.add_argument("--period", type=float, default=PERIOD, help="s between polls")
-    p.add_argument("--log", help="CSV path (default: logs/run-<time>.csv)")
+    direct.add_argument("--period", type=float, help=f"s between polls (default {PERIOD})")
+    direct.add_argument("--log", help="CSV path (default: logs/run-<time>.csv)")
     args = ap.parse_args()
+    only_direct = dict(after=120, belt_cool=Limits.belt_cool_pv, margin=Limits.overtemp_margin,
+                       fail_polls=Limits.comms_fail_polls, no_sensors=False, vfd_every=5,
+                       period=PERIOD, log=None)
+
+    if not (args.fake or args.port):
+        if args.cmd == "heat":
+            given = [k for k, default in only_direct.items()
+                     if getattr(args, k) not in (None, False)]
+            if given:
+                ap.error("only in direct mode (--port or --fake): "
+                         + ", ".join("--" + k.replace("_", "-") for k in given))
+        service_main(args)
+        return
+    if args.socket or args.cmd in ("watch", "reset", "belt"):
+        ap.error(f"{'--socket' if args.socket else args.cmd} is for the service, "
+                 "not for direct mode (--port or --fake)")
+    if args.cmd == "heat":
+        for k, default in only_direct.items():
+            if getattr(args, k) is None:
+                setattr(args, k, default)
 
     if args.fake:
-        from tests.fake_oven import FakeOven
-
-        def factory(port, **kw):
-            oven = FakeOven(port, **kw)
-            oven.require_contactor, oven.cool_step = True, 1
-            return oven
+        from tests.fake_oven import simulated_oven as factory
         port = "fake"
-    elif args.port:
+    else:
         import serial
         factory, port = serial.Serial, args.port
-    else:
-        ap.error("give --port or --fake")
 
     signal.signal(signal.SIGTERM, _raise_interrupt)
     signal.signal(signal.SIGHUP, _raise_interrupt)
-    bus = Bus(port, read_only=False, timeout=args.timeout, gap=args.gap,
-              serial_factory=factory)
+    try:
+        bus = Bus(port, read_only=False, timeout=args.timeout, gap=args.gap,
+                  serial_factory=factory)
+    except OSError as e:
+        sys.exit(f"{e}\n(in use by opentorchd or another program? Then leave out --port.)")
     log = None
     sup = None
     try:
@@ -241,31 +438,18 @@ def main():
             print("(adapter echo detected and handled)")
         if args.cmd == "status":
             status(Supervisor(bus, sensors=True, vfd_every=1))
-        elif args.cmd == "off":
+        elif args.cmd in ("off", "stop"):
             Supervisor(bus).stop("off command")
         elif args.cmd == "heat":
-            if args.profile:
-                name, setpoints, profile_hz = load_profile(args.profile)
-                what = f"Run profile '{name}': " + ", ".join(
-                    f"Z{z} {sv}" for z, sv in setpoints.items()) + " °C,"
-            else:
-                setpoints = {z: args.sv for z in parse_zones(args.zones)}
-                profile_hz = None
-                what = f"Heat zone(s) {args.zones} to {args.sv} °C"
-            belt_hz = None if args.no_belt else args.belt_hz or profile_hz or BELT_HZ
-            belt = ("Conveyor: NOT RUN." if belt_hz is None else
-                    f"Conveyor runs at {belt_hz} Hz from before heat-on until every "
-                    f"zone is below {args.belt_cool} °C: the belt must be clear.")
-            if not confirm(f"{what} and hold for {args.minutes} min"
-                           + ("" if 1 in setpoints else " (zone 1 runs as the enable only)")
-                           + f".\n{belt}", args.yes):
+            _, setpoints, belt_hz, what = heat_request(args)
+            if not confirm(what, args.yes):
                 return
             LOG_DIR.mkdir(exist_ok=True)
             path = args.log or LOG_DIR / f"run-{datetime.now():%Y%m%d-%H%M}.csv"
             log = Log(path)
             limits = Limits(overtemp_margin=args.margin, comms_fail_polls=args.fail_polls,
                             belt_cool_pv=args.belt_cool)
-            sup = Supervisor(bus, limits, log, sensors=args.sensors, vfd_every=args.vfd_every)
+            sup = Supervisor(bus, limits, log, sensors=not args.no_sensors, vfd_every=args.vfd_every)
             try:
                 fault = heat(sup, setpoints, args.minutes * 60, args.after, args.period,
                              belt_hz=belt_hz)

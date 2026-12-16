@@ -1,6 +1,7 @@
 """CSV log of a run on the oven: one row per reading and per event."""
 
 import csv
+import sys
 import time
 from datetime import datetime
 
@@ -18,10 +19,15 @@ class Log:
     def row(self, state, device, vals, note=""):
         if self.w:
             vals = tuple(vals or ())[:3]
-            self.w.writerow([datetime.now().strftime("%H:%M:%S.%f")[:-3],
-                             f"{time.monotonic() - self.t0:.1f}", state, device,
-                             *vals, *[""] * (3 - len(vals)), note])
-            self.f.flush()
+            try:
+                self.w.writerow([datetime.now().strftime("%H:%M:%S.%f")[:-3],
+                                 f"{time.monotonic() - self.t0:.1f}", state, device,
+                                 *vals, *[""] * (3 - len(vals)), note])
+                self.f.flush()
+            except OSError as e:
+                # a full disk must not stop the control loop
+                self.w = None
+                print(f"RUN LOG STOPPED: {e}", file=sys.stderr)
 
     def event(self, text, out=print):
         out(f"{datetime.now():%H:%M:%S}  ** {text}")
@@ -34,4 +40,7 @@ class Log:
 
     def close(self):
         if self.f:
-            self.f.close()
+            try:
+                self.f.close()
+            except OSError:
+                pass

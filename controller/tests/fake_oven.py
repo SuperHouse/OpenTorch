@@ -124,3 +124,10 @@ class FakeOven:
                 self.vfd[pr.VFD_STATUS] = self.vfd[pr.VFD_STATUS] & ~3 | (3 if run else 0)
                 self.vfd[0x2103] = self.vfd[0x2102] if run else 0
             self.out += line                         # Delta echoes a write
+
+
+def simulated_oven(port, **settings):
+    """A serial_factory for --fake: heats only with the contactor in, and cools."""
+    oven = FakeOven(port, **settings)
+    oven.require_contactor, oven.cool_step = True, 1
+    return oven
