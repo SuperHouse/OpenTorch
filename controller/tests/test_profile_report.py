@@ -11,7 +11,7 @@ import profile_report as pr_
 # (time s, °C) corners, joined by straight lines.
 SCREENSHOT = [(0, 25), (45, 40), (90, 120), (135, 180), (250, 195), (300, 235),
               (322, 252), (340, 240), (380, 180), (405, 115)]
-# One inside the M8 window: 40 -> peak 195 s, soak 60 s, TAL ~68 s, peak 242.
+# One near the M8 target curve: 40 -> peak 195 s, soak 60 s, TAL ~68 s, peak 242.
 GOOD = [(0, 25), (20, 40), (80, 150), (110, 175), (140, 200), (190, 225),
         (215, 242), (235, 225), (265, 190), (330, 120), (380, 60), (400, 35)]
 
@@ -61,10 +61,22 @@ class TestProfileReport(unittest.TestCase):
         self.assertAlmostEqual(m["t40_to_peak"], 322 - 45, delta=3)
         self.assertAlmostEqual(m["soak_time"], 144, delta=3)   # 150 °C at 112 s, 200 at 256
         self.assertAlmostEqual(m["tal"], 78, delta=3)          # 217 °C from 277 s to 355 s
-        self.assertEqual(pr_.judge(m["peak"], pr_.M8_SAC305.peak), "HIGH")
-        self.assertEqual(pr_.judge(m["t40_to_peak"], pr_.M8_SAC305.t40_to_peak), "HIGH")
 
-    def test_good_curve_passes(self):
+    def test_measures_of_the_target_curve(self):
+        t = pr_.M8_SAC305.measures()
+        self.assertEqual(t["peak"], 240)
+        self.assertAlmostEqual(t["tal"], 49.7, places=1)            # 187.6 s to 237.3 s
+        self.assertAlmostEqual(t["t40_to_peak"], 214.2, places=1)
+        self.assertEqual(t["soak_time"], 70)
+        self.assertAlmostEqual(t["ramp_avg"], 125 / 90)
+        self.assertAlmostEqual(t["ramp_max"], 125 / 90)
+        self.assertAlmostEqual(t["cool_max"], 140 / 75)
+
+    def test_level_soak_has_no_soak_time(self):
+        level = pr_.Target("level", 217, (150, 90), (150, 160), (240, 225), (100, 300))
+        self.assertIsNone(level.measures()["soak_time"])
+
+    def test_good_curve(self):
         m = self.measure(GOOD)
         self.assertAlmostEqual(m["t40_to_peak"], 195, delta=3)
         self.assertAlmostEqual(m["tal"], 68, delta=3)
@@ -72,13 +84,12 @@ class TestProfileReport(unittest.TestCase):
         self.assertAlmostEqual(m["ramp_avg"], 110 / 60, delta=0.1)
         self.assertLessEqual(m["ramp_max"], 3)
         self.assertLessEqual(m["cool_max"], 4)
-        out = io.StringIO()
-        with redirect_stdout(out):
-            self.assertTrue(pr_.report(m, out=print))
-        self.assertNotIn("HIGH", out.getvalue())
-        self.assertNotIn("LOW", out.getvalue())
+        lines = []
+        pr_.report(m, out=lines.append)
+        self.assertEqual(lines[1].split(), ["Peak", "242", "°C", "240", "°C", "+2"])
+        self.assertIn("214 s", lines[3])
 
-    def test_fast_cooling_flagged(self):
+    def test_fast_cooling_measured(self):
         fast = GOOD[:7] + [(235, 150), (255, 40)]             # 4.6 °C/s down
         m = self.measure(fast)
         self.assertGreater(m["cool_max"], 4)
@@ -102,7 +113,7 @@ class TestProfileReport(unittest.TestCase):
             self.assertEqual(pr_.main([self.path]), 0)
         write_log(self.path, SCREENSHOT)
         with redirect_stdout(io.StringIO()):
-            self.assertEqual(pr_.main([self.path]), 2)
+            self.assertEqual(pr_.main([self.path]), 0)
         with redirect_stdout(io.StringIO()) as out:
             self.assertEqual(pr_.main([self.path, "--probe", "T2"]), 1)
         self.assertIn("No T2 readings", out.getvalue())

@@ -13,7 +13,7 @@
 # 144 s, peak 252 °C, 278 s from 40 °C to peak, 78 s above liquidus. That is
 # just outside the M8 window (soak too long, peak a little high, 40 °C to peak
 # at the limit). A faster belt shortens all three. This is a guess: tune it
-# with probe runs on T1 until the measured board curve is inside the window.
+# with probe runs on T1 until the measured board curve follows the target curve.
 #
 # Zone positions (entry -> exit): top Z1 Z3 Z5 Z7, Z9 (convection, over
 # B5-B7); bottom Z2 Z4 Z6 Z8 Z10 Z11 Z12.
