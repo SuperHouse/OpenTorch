@@ -13,6 +13,7 @@ urlpatterns = [
     path('accounts/', include('django.contrib.auth.urls')),
     path('favicon.ico', RedirectView.as_view(url=static_url('img/favicon.svg'), permanent=True)),
     path('profiles/', include('profiles.urls')),
+    path('sessions/', include('oven_sessions.urls')),
     path('', include('operator_view.urls')),
     path('', include('core.urls')),
 ]

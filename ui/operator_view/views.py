@@ -119,7 +119,15 @@ def start(request):
     version = ChosenProfile.current()
     if version is None:
         return JsonResponse({'ok': False, 'error': 'Choose a profile first.'}, status=409)
-    return _command('start', profile=profile_for_start(version), user=_user_name(request.user))
+    return _command('start', profile=profile_for_start(version), user=_user_name(request.user),
+                    **{'from': started_from(request)})
+
+
+def started_from(request):
+    """KIOSK for the touchscreen (its browser runs on the oven's own computer), LAN for any
+    other browser. For the session record and Register. Daphne serves the browsers directly;
+    behind a proxy on the same computer every page would count as KIOSK."""
+    return 'KIOSK' if request.META.get('REMOTE_ADDR') in ('127.0.0.1', '::1') else 'LAN'
 
 
 @login_required

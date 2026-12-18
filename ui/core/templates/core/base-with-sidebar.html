@@ -1,4 +1,5 @@
 {% extends 'core/base.html' %}
+{% load static %}
 
 {% block main %}
     {% include "core/partial-sidebar.html" %}
@@ -36,3 +37,11 @@
         {% include "core/partial-footer.html" %}
     </div>
 {% endblock main %}
+
+{% block extra_js %}
+    {% if user.is_authenticated %}
+        <script src="{% static 'js/heartbeat.js' %}" id="heartbeat-js" data-url="{% url 'oven_heartbeat' %}"></script>
+    {% endif %}
+    {% block page_js %}
+    {% endblock page_js %}
+{% endblock extra_js %}

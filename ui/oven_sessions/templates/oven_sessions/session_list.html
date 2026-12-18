@@ -1,0 +1,178 @@
+{% extends "core/base-with-sidebar.html" %}
+{% load static tz %}
+
+{% block title %}
+    OpenTorch: Logs
+{% endblock title %}
+
+{% block h1 %}
+    Logs
+{% endblock h1 %}
+
+{% block content %}
+{% timezone device_tz %}
+    <div class="row">
+        <div class="col-12 col-xl-4">
+            <div class="card mb-3">
+                <div class="card-header d-flex align-items-center justify-content-between gap-2">
+                    <div>
+                        <div>Register</div>
+                        <div class="small text-body-secondary">
+                            {% if waiting %}{{ waiting }} waiting to upload{% else %}Nothing to upload{% endif %}
+                        </div>
+                    </div>
+                    <form method="post" action="{% url 'oven_sessions:upload_now' %}" id="upload-now-form">
+                        {% csrf_token %}
+                        <input type="hidden" name="f" value="{{ filter }}">
+                        {% if selected %}<input type="hidden" name="log" value="{{ selected.log }}">{% endif %}
+                        <button type="submit" class="btn btn-primary btn-touch text-nowrap" id="upload-now-btn" {% if not waiting %}disabled{% endif %}>
+                            <i class="cil-cloud-upload me-1"></i>
+                            Upload now
+                        </button>
+                    </form>
+                </div>
+
+                <div class="card-body py-2 border-bottom">
+                    <div class="btn-group w-100" role="group" aria-label="Show">
+                        {% for key, label in filters %}
+                            <a href="?f={{ key }}" class="btn btn-touch session-filter {% if key == filter %}btn-secondary{% else %}btn-outline-secondary{% endif %}"
+                               {% if key == filter %}aria-current="true"{% endif %}>{{ label }}</a>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                {% if service_lost %}
+                    <div class="alert alert-warning rounded-0 border-start-0 border-end-0 mb-0 small">
+                        <i class="bi bi-exclamation-triangle me-1"></i>
+                        opentorchd does not answer, so a session that has not closed its log is not uploaded yet.
+                    </div>
+                {% endif %}
+
+                {% if rows %}
+                    <div class="list-group list-group-flush">
+                        {% for r in rows %}
+                            <a href="?f={{ filter }}&amp;log={{ r.log }}"
+                               class="list-group-item list-group-item-action session-row{% if r.log == selected.log %} active{% endif %}"
+                               {% if r.log == selected.log %}aria-current="true"{% endif %}>
+                                <div class="d-flex justify-content-between gap-2">
+                                    <span class="fw-semibold">{{ r.heat_on|date:"D j-M-Y H:i" }}</span>
+                                    <span class="session-row-sub text-nowrap">{% if r.heating_min is not None %}{{ r.heating_min }} min{% endif %}</span>
+                                </div>
+                                <div class="session-row-sub text-truncate">{{ r.profile_name }}</div>
+                                <div class="d-flex justify-content-between gap-2 align-items-center">
+                                    <span class="session-end session-end-{{ r.end_kind }} text-truncate">{{ r.end_text }}</span>
+                                    <span class="badge session-upload session-upload-{{ r.upload_kind|lower }}">{{ r.upload_text }}</span>
+                                </div>
+                            </a>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="card-body">
+                        <p class="mb-0"><i>{% if filter == 'all' %}No sessions yet.{% else %}No sessions here.{% endif %}</i></p>
+                    </div>
+                {% endif %}
+                <div class="card-footer small text-body-secondary">
+                    Every session stays on the oven, also after its upload. Logs from before
+                    18-Dec-2026 are not listed: they have no session record.
+                </div>
+            </div>
+        </div>
+
+        {% if selected %}
+            {% with s=selected.session %}
+            <div class="col-12 col-xl-8">
+                <div class="card mb-3">
+                    <div class="card-header d-flex justify-content-between align-items-start flex-wrap gap-2">
+                        <div>
+                            <div class="fw-semibold">{{ selected.heat_on|date:"l j-M-Y H:i" }}</div>
+                            <div class="small text-body-secondary">{{ selected.profile_name }}</div>
+                        </div>
+                        <span class="session-end session-end-{{ selected.end_kind }} fw-semibold">{{ selected.end_text }}</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-3">
+                            <div class="col-12 col-xxl-4">
+                                <dl class="session-facts mb-0">
+                                    <dt>Operator</dt><dd>{{ s.data.user|default:"—" }}</dd>
+                                    <dt>Started from</dt><dd>{{ facts.from }}</dd>
+                                    <dt>Heat on</dt><dd>{{ selected.heat_on|date:"H:i:s" }}</dd>
+                                    <dt>Heat off</dt><dd>{% if facts.heat_off %}{{ facts.heat_off|date:"H:i:s" }}{% else %}—{% endif %}</dd>
+                                    <dt>Heating time</dt><dd>{% if selected.heating_min is not None %}{{ selected.heating_min }} min{% else %}—{% endif %}</dd>
+                                    <dt>Time to ready</dt><dd>{% if facts.ready_after_min is not None %}{{ facts.ready_after_min }} min{% else %}Not ready{% endif %}</dd>
+                                    <dt>Belt</dt><dd>{% if facts.belt_hz %}{{ facts.belt_hz|floatformat:2 }} Hz{% else %}Not run{% endif %}</dd>
+                                    <dt>Zone SVs</dt><dd>{{ facts.sv_range }}</dd>
+                                    {% if facts.changes %}<dt>Changes</dt><dd>{{ facts.changes }}</dd>{% endif %}
+                                    <dt>Bus misses</dt><dd>{{ s.data.misses|default:0 }}</dd>
+                                    <dt>Log</dt><dd><a href="{% url 'oven_sessions:log_file' selected.log %}">{{ selected.log }}</a></dd>
+                                </dl>
+                            </div>
+                            <div class="col-12 col-xxl-8">
+                                {% if chart %}
+                                    <div class="session-key small text-body-secondary mb-1">
+                                        <span><i class="key-line" style="background:#C2410C"></i>Top</span>
+                                        <span><i class="key-line" style="background:#D97706"></i>Convection</span>
+                                        <span><i class="key-line" style="background:#2563EB"></i>Bottom</span>
+                                        <span><i class="key-line" style="background:#111827"></i>Probe</span>
+                                        <span>Minutes from heat-on</span>
+                                    </div>
+                                    <div class="session-chart">
+                                        <canvas id="session-chart" role="img"
+                                                aria-label="Zone and probe temperatures of the session. The log file has every reading."></canvas>
+                                    </div>
+                                {% else %}
+                                    <p class="text-body-secondary mb-0"><i>The log cannot be read.</i></p>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card mb-3">
+                    <div class="card-header fw-semibold">Register</div>
+                    <div class="card-body">
+                        {% with u=selected.upload %}
+                            {% if selected.state != 'ENDED' %}
+                                <p class="mb-0">Uploaded when the session has ended and its log is closed (after the cool-down).</p>
+                            {% elif not u %}
+                                <p class="mb-0">Waiting.</p>
+                            {% elif u.state == 'UPLOADED' %}
+                                <p class="mb-0"><span class="badge session-upload session-upload-uploaded me-2">Uploaded</span>{{ u.uploaded_dt|date:"j-M-Y H:i" }}.</p>
+                            {% elif u.state == 'WAITING' %}
+                                <p class="mb-1"><span class="badge session-upload session-upload-waiting me-2">Waiting</span>
+                                    {% if u.attempts %}{{ u.attempts }} tr{{ u.attempts|pluralize:"y,ies" }} so far{% if u.next_try_dt %}, next at {{ u.next_try_dt|date:"H:i" }}{% endif %}.{% else %}Not tried yet.{% endif %}</p>
+                                {% if u.last_error %}<p class="small text-body-secondary mb-0">Last try: {{ u.last_error }}</p>{% endif %}
+                            {% elif u.state == 'REFUSED' %}
+                                <p class="mb-2"><span class="badge session-upload session-upload-refused me-2">Refused</span>{{ u.last_error }}</p>
+                                <p class="small text-body-secondary">The oven does not send it again by itself. Fix the cause (in Register, for example), then try again.</p>
+                                <form method="post" action="{% url 'oven_sessions:try_again' selected.log %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="f" value="{{ filter }}">
+                                    <button type="submit" class="btn btn-outline-primary btn-touch">Try again</button>
+                                </form>
+                            {% else %}
+                                <p class="mb-0"><span class="badge session-upload session-upload-local me-2">Local only</span>{{ u.last_error }}</p>
+                            {% endif %}
+                        {% endwith %}
+                    </div>
+                </div>
+            </div>
+            {% endwith %}
+        {% endif %}
+    </div>
+{% endtimezone %}
+{% endblock content %}
+
+{% block page_js %}
+    {% if chart %}
+        {{ chart|json_script:"session-data" }}
+        <script src="{% static 'vendor/chartjs/chart.umd.js' %}"></script>
+        <script src="{% static 'js/session-chart.js' %}"></script>
+    {% endif %}
+    <script>
+        document.getElementById('upload-now-form').addEventListener('submit', function () {
+            var btn = document.getElementById('upload-now-btn');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Uploading…';
+        });
+    </script>
+{% endblock page_js %}

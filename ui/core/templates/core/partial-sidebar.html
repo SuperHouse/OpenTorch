@@ -20,6 +20,12 @@
                     Profiles
                 </a>
             </li>
+            <li class="nav-item">
+                <a class="nav-link {% if app_name == 'oven_sessions' %}active{% endif %}" href="{% url 'oven_sessions:list' %}">
+                    <i class="nav-icon cil-history"></i>
+                    Logs
+                </a>
+            </li>
             {% if user.is_staff %}
                 <li class="nav-item">
                     <a class="nav-link {% if url_name == 'device_settings_edit' %}active{% endif %}" href="{% url 'device_settings_edit' %}">

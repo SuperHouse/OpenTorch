@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import stat
@@ -5,6 +6,7 @@ import tempfile
 import threading
 import time
 import unittest
+from datetime import datetime
 from pathlib import Path
 
 import opentorchd
@@ -114,9 +116,59 @@ class TestService(ServiceCase):
         self.wait(lambda s: not s["logging"])
         self.assertEqual(heat_ons(self.oven), [51, 53])
         text = (self.dir / "logs" / st["session"]["log"]).read_text()
-        for part in ("start requested by jon", "HEAT ON", "stop by tom", "CONVEYOR STOP",
-                     "COOLING -> IDLE"):
+        for part in ("start requested by jon from CLI", "HEAT ON", "stop by tom",
+                     "CONVEYOR STOP", "COOLING -> IDLE"):
             self.assertIn(part, text)
+
+    def record(self, st):
+        return json.loads((self.dir / "logs" / st["session"]["log"]).with_suffix(".json")
+                          .read_text())
+
+    def test_session_record(self):
+        self.start_service(limits=Limits(belt_cool_pv=25))
+        st = self.client.request("start", profile=profile(z3=40), user="jon",
+                                 **{"from": "KIOSK"})["status"]
+        self.assertEqual(st["session"]["from"], "KIOSK")
+        self.assertIsNotNone(st["session"]["started"])
+        rec = self.record(st)
+        self.assertEqual(rec["uuid"], st["session"]["uuid"])
+        self.assertEqual((rec["format"], rec["log"], rec["user"], rec["from"]),
+                         (1, st["session"]["log"], "jon", "KIOSK"))
+        self.assertEqual(rec["profile"], st["profile"])
+        self.assertGreaterEqual(rec["heat_on_s"], 0)
+        self.assertIsNotNone(datetime.fromisoformat(rec["heat_on"]).utcoffset())
+        self.assertIsNone(rec["heat_off_s"])
+        self.assertFalse(rec["log_closed"])
+        self.client.request("stop", user="tom")
+        rec = self.record(st)
+        self.assertEqual((rec["end_reason"], rec["end_text"]), ("stopped", "stop by tom"))
+        self.assertGreaterEqual(rec["heat_off_s"], rec["heat_on_s"])
+        self.assertFalse(rec["log_closed"])                 # the cool-down is still logged
+        self.wait(lambda s: not s["logging"])
+        rec = self.record(st)
+        self.assertTrue(rec["log_closed"])
+        # the elapsed times are those of the log rows
+        rows = (self.dir / "logs" / rec["log"]).read_text().splitlines()
+        heat_on = next(r for r in rows if ",HEAT ON" in r or '"HEAT ON' in r)
+        self.assertAlmostEqual(float(heat_on.split(",")[1]), rec["heat_on_s"], delta=0.5)
+        # a new session has a new uuid; an unknown "from" is CLI
+        st2 = self.client.request("start", profile=profile(z3=40), **{"from": "x"})["status"]
+        self.assertNotEqual(st2["session"]["uuid"], rec["uuid"])
+        self.assertEqual(self.record(st2)["from"], "CLI")
+        self.client.request("stop")
+
+    def test_refused_start_keeps_the_last_session(self):
+        self.start_service()
+        st = self.client.request("start", profile=profile(z3=40))["status"]
+        with self.assertRaises(ServiceError):
+            self.client.request("start", profile=profile(z3=50))      # already heating
+        after = self.client.status()
+        self.assertEqual(after["session"]["uuid"], st["session"]["uuid"])
+        self.assertEqual(after["profile"]["setpoints"][2], 40)
+        self.client.request("stop")
+        self.wait(lambda s: s["state"] in ("COOLING", "IDLE"))
+        files = sorted(p.name for p in (self.dir / "logs").iterdir())
+        self.assertEqual(files, [st["session"]["log"], Path(st["session"]["log"]).with_suffix(".json").name])
 
     def test_refusals(self):
         self.start_service()
@@ -203,6 +255,7 @@ class TestService(ServiceCase):
         self.assertEqual(st["clients"], 1)
         st = self.wait(lambda s: not s["heating"], 5)        # status alone does not count
         self.assertEqual(st["session"]["end_reason"], "no UI")
+        self.assertEqual(self.record(st)["end_reason"], "no UI")
         self.assertIsNone(st["fault"])
         self.assert_all_off()
         self.client.request("heartbeat", client="page-1")    # a UI comes back: stays off
@@ -241,7 +294,7 @@ class TestService(ServiceCase):
         start = self.service.submit("start", {"profile": profile(z4=60)})
         self.assertTrue(stop.result(10)["ok"])
         self.assertTrue(start.result(10)["ok"])
-        self.assertEqual(len(list((self.dir / "logs").glob("*"))), 2)   # a log per session
+        self.assertEqual(len(list((self.dir / "logs").glob("*.csv"))), 2)   # a log per session
 
     def test_fault_and_reset(self):
         self.start_service(limits=Limits(belt_cool_pv=25))
@@ -250,6 +303,10 @@ class TestService(ServiceCase):
         st = self.wait(lambda s: s["state"] == "FAULT")
         self.assertIn("over-temperature", st["fault"])
         self.assertEqual(st["session"]["end_reason"], "fault")
+        rec = self.record(st)
+        self.assertEqual(rec["end_reason"], "fault")
+        self.assertIn("over-temperature", rec["end_text"])
+        self.assertIsNone(rec["ready_s"])
         self.assert_all_off()
         with self.assertRaises(ServiceError):
             self.client.request("start", profile=profile(z3=60))
@@ -338,6 +395,10 @@ class TestService(ServiceCase):
             self.client.request("set", zones={"3": 50})
         text = (self.dir / "logs" / st["session"]["log"]).read_text()
         self.assertIn("CHANGED: Z3 60->55, belt 5.00->6.00 Hz", text)
+        [change] = self.record(st)["changes"]
+        self.assertEqual((change["user"], change["version"], change["belt_hz"]), ("jon", "rev 2", 6))
+        self.assertEqual(change["setpoints"][2:4], [55, 60])
+        self.assertGreaterEqual(change["at_s"], 0)
 
     def test_set_refused_for_a_saved_version(self):
         self.start_service()
@@ -445,6 +506,17 @@ class TestPortLost(unittest.TestCase):
             log.row("ready", "Z1", (1, 2, 3))
             log.row("ready", "Z1", (1, 2, 3))
         self.assertEqual(err.getvalue().count("SESSION LOG STOPPED"), 1)
+
+    def test_record_not_written_is_not_an_error(self):
+        import contextlib
+        import io
+        from oven.profile import Profile
+        from oven.sessionrecord import Record
+        rec = Record(Path("/nonexistent-folder/session-1.csv"),
+                     Profile.parse(profile(z3=40)), "jon", "LAN")
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            rec.write()
+        self.assertIn("SESSION RECORD NOT WRITTEN", err.getvalue())
 
 
 class TestConfig(unittest.TestCase):

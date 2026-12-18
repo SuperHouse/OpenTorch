@@ -11,7 +11,8 @@ Protocol: one JSON object per line, in both directions. A request has "cmd",
 and "id" if the client wants it back in the reply. A reply has "ok", and
 "error" when ok is false.
   status                        {"status": {...}}, see Service._snapshot
-  start {profile, user}         profile: see profile.py
+  start {profile, user, from}   profile: see profile.py. from: "KIOSK", "LAN"
+                                or "CLI" (the default), for the session record
   set {zones, belt_hz, version, user}
                                 change the session that is going on, only if its
                                 profile has draft = true. zones: {"11": 250},
@@ -44,6 +45,7 @@ from pathlib import Path
 
 from .profile import Profile
 from .sessionlog import Log
+from .sessionrecord import Record
 from .supervisor import Refused, State
 
 CLIENT_SEEN_S = 90          # a client counts as open this long after a heartbeat
@@ -67,6 +69,7 @@ class Service:
         self.profile = None
         self.session = None                         # facts of the current or last session
         self.session_log = None                     # path while a session is logged
+        self.record = None                          # sessionrecord.Record of the session
         self._stop_wanted = threading.Event()
         self._misses_before = 0
         self._unknown = True                    # what the cards were told is not known
@@ -219,8 +222,19 @@ class Service:
         except OSError as e:
             raise Refused(f"the session log cannot be written: {e}") from None
         user = str(request.get("user") or "")
-        sup.event(f"start requested{f' by {user}' if user else ''}: profile "
+        record = Record(path, profile, user, request.get("from"))
+        sup.event(f"start requested{f' by {user}' if user else ''}"
+                  f" from {record.data['from']}, session {record.uuid}: profile "
                   f"{json.dumps(profile.as_dict(), ensure_ascii=False)}")
+        # The new session's facts from now on, so that the polls during heat-on
+        # (and a fault in it) belong to it, not to the last session.
+        old = self.profile, self.session, self.record, self._misses_before
+        self.profile, self.record = profile, record
+        self._misses_before = self._misses()
+        self.session = {"log": path.name, "uuid": record.uuid, "user": user,
+                        "from": record.data["from"], "started": None, "ready": None,
+                        "ended": None, "end_reason": None, "end_text": None,
+                        "misses": 0, "changes": []}
         try:
             sup.start(profile.setpoints, profile.belt_hz)
         except Refused as e:
@@ -228,21 +242,22 @@ class Service:
             sup.log.close()
             path.unlink(missing_ok=True)
             sup.log = old_log            # a refused restart goes on in the old log
+            self.profile, self.session, self.record, self._misses_before = old
             raise
         except BaseException:
             self.session_log = path
+            record.write()
             raise
         old_log.close()
         self.session_log = path
         with self._lock:
             self._last_beat = time.monotonic()      # someone is there
-        self.profile = profile
-        self._misses_before = self._misses()
-        self.session = {"log": path.name, "user": user, "started": _now(),
-                    "ready": None, "ended": None, "end_reason": None,
-                    "end_text": None, "misses": 0, "changes": []}
+        self.session["started"] = _now()
         if sup.state is State.FAULT:                # heat-on failed
             self._session_ended("fault", sup.fault)
+        else:
+            record.heat_on(sup.log.elapsed())
+        record.write()
 
     def _cmd_set(self, request):
         """Safety rule 12."""
@@ -270,6 +285,10 @@ class Service:
         self.session = self.session | {"changes": self.session["changes"] + [{
             "time": _now(), "user": user, "version": self.profile.version,
             "setpoints": self.profile.as_dict()["setpoints"], "belt_hz": sup.belt}]}
+        if self.record:
+            self.record.change(sup.log.elapsed(), user, self.profile.version,
+                               self.profile.as_dict()["setpoints"], sup.belt)
+            self.record.write()
         sup.event("settings now" + (f" (by {user})" if user else "") + ": "
                   + json.dumps(self.profile.as_dict(), ensure_ascii=False))
 
@@ -300,6 +319,9 @@ class Service:
         if self.session and not self.session["ended"]:
             self._count_misses()
             self.session |= {"ended": _now(), "end_reason": reason, "end_text": text}
+            if self.record:
+                self.record.ended(self.sup.log.elapsed(), reason, text, self.session["misses"])
+                self.record.write()
 
     def _misses(self):
         return sum(st["missed"] for st in self.sup.stats.values())
@@ -311,6 +333,9 @@ class Service:
     def _on_state(self, old, new, why):
         if new is State.READY and self.session and not self.session["ready"]:
             self.session["ready"] = _now()
+            if self.record:
+                self.record.ready(self.sup.log.elapsed())
+                self.record.write()
         elif new is State.FAULT:
             self._session_ended("fault", why)
         self.snapshot = self._snapshot()
@@ -337,6 +362,9 @@ class Service:
         if self.session_log:
             self.sup.log.close()
             self.sup.log, self.session_log = Log(None), None
+            if self.record:
+                self.record.close()
+                self.record.write()
 
     def _snapshot(self):
         """Everything a client can show. A new dict each time, never changed."""

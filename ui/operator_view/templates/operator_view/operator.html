@@ -44,6 +44,7 @@
     <nav class="op-menu" id="op-menu" aria-label="Screens" hidden>
         <a href="{% url 'home' %}" aria-current="page" class="op-menu-item current"><span>Dashboard</span></a>
         <a href="{% url 'profiles:list' %}" class="op-menu-item" data-not-heating><span>Profiles</span><small>Not while heating</small></a>
+        <a href="{% url 'oven_sessions:list' %}" class="op-menu-item"><span>Logs</span></a>
         {% if user.is_staff %}
             <a href="{% url 'device_settings_edit' %}" class="op-menu-item" data-not-heating><span>Settings</span><small>Not while heating</small></a>
         {% endif %}

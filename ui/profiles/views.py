@@ -1,4 +1,3 @@
-import zoneinfo
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -90,7 +89,4 @@ def profile_use(request, pk):
 
 
 def _device_tz(device_settings):
-    try:
-        return zoneinfo.ZoneInfo(device_settings.timezone)
-    except (zoneinfo.ZoneInfoNotFoundError, ValueError):
-        return zoneinfo.ZoneInfo('UTC')
+    return device_settings.tzinfo()

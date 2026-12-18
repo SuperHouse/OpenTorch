@@ -16,6 +16,10 @@ class Log:
             self.w.writerow(["time", "elapsed_s", "state", "device", "pv", "out", "sv", "note"])
         self.t0 = time.monotonic()
 
+    def elapsed(self):
+        """Seconds since the log started: the elapsed_s of a row written now."""
+        return time.monotonic() - self.t0
+
     def row(self, state, device, vals, note=""):
         if self.w:
             vals = tuple(vals or ())[:3]

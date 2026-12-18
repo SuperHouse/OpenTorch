@@ -206,7 +206,8 @@ def show_status(st, out=print):
     if st["session"]:
         r = st["session"]
         out(f"{'Session' if r['ended'] is None else 'Last session'}: '{st['profile']['name']}', "
-            f"started {r['started']}" + (f" by {r['user']}" if r["user"] else "")
+            + (f"started {r['started']}" if r["started"] else "heat-on in progress")
+            + (f" by {r['user']}" if r["user"] else "")
             + (f", ended {r['ended']} ({r['end_text']})" if r["ended"] else "")
             + f", {r['misses']} missed replies, log {r['log']}")
     out(f"Open UIs: {st['clients']}" + (
@@ -252,7 +253,7 @@ def service_heat(path, profile, seconds, user, out=print):
     """Start a session, stop it after `seconds`, watch the cool-down. Returns the
     fault, or None."""
     with Client(path) as control:
-        started = control.request("start", profile=profile, user=user)["status"]
+        started = control.request("start", profile=profile, user=user, **{"from": "CLI"})["status"]
         log = started["session"]["log"]
         out(f"Started, log {log}")
         end = time.monotonic() + seconds

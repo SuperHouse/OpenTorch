@@ -9,11 +9,12 @@ import time
 from pathlib import Path
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase, override_settings
+from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 
 from unittest import skipUnless
 
+from oven import protocol as pr
 from oven.client import Client
 
 try:                        # the service code needs pyserial: requirements-dev.txt
@@ -28,7 +29,7 @@ from profiles.models import ChosenProfile
 from profiles.sync import sync_profiles
 from profiles.tests import FakeClient, version
 
-from . import supervisor
+from . import supervisor, views
 from .history import session_history
 from .views import profile_for_start
 
@@ -134,6 +135,7 @@ class OperatorViewTest(ServiceTestCase):
         st = reply['status']
         self.assertEqual(st['state'], 'HEATING')
         self.assertEqual(st['session']['user'], 'op@example.com')
+        self.assertEqual(st['session']['from'], 'KIOSK')       # the test client is 127.0.0.1
         self.assertEqual(st['profile']['version'], str(chosen.register_id))
         self.assertEqual(st['profile']['setpoints'], [40] * 12)
         self.assertEqual(st['profile']['belt_hz'], 5.0)
@@ -148,6 +150,37 @@ class OperatorViewTest(ServiceTestCase):
         self.assertTrue(reply['ok'], reply)
         self.assertIn(reply['status']['state'], ('COOLING', 'IDLE'))
         self.assertEqual(reply['status']['session']['end_text'], 'stop by op@example.com')
+
+    def test_session_is_queued_for_register(self):
+        """From Start on this page to the upload: the record that opentorchd writes is what
+        the upload queue reads."""
+        from oven_sessions import records, uploads
+        from oven_sessions.models import Upload
+        from oven_sessions.tests import UploadClient
+        login(self)
+        chosen = choose()
+        st = self.client.post(reverse('oven_start')).json()['status']
+        log = st['session']['log']
+        self.wait(lambda s: s['zones']['Z1']['pv'] >= 30)
+        self.assertEqual(uploads.scan(), [])                    # still heating: not yet
+        self.client.post(reverse('oven_stop'))
+        self.assertEqual(uploads.scan(), [])                    # cooling: the log is still open
+        for z in range(51, 63):
+            self.oven.cards[z][pr.PV] = 25                      # cooled at once
+        self.wait(lambda s: not s['logging'])
+        [upload] = uploads.scan()
+        self.assertEqual((upload.log_name, str(upload.session_uuid)), (log, st['session']['uuid']))
+        client = UploadClient()
+        uploads.upload_waiting(client, status=None)
+        sent = client.sent[0]['data']
+        self.assertEqual(sent['settings_version_id'], chosen.register_id)
+        self.assertEqual(sent['profile_id'], chosen.profile.register_id)
+        self.assertEqual((sent['started_from'], sent['end_reason'], sent['operator_email']),
+                         ('KIOSK', 'STOPPED', 'op@example.com'))
+        self.assertEqual(sent['settings_snapshot']['zone_svs'], [40] * 12)
+        session = records.read(log)
+        self.assertLessEqual(session.heat_on_dt(), session.heat_off_dt())
+        self.assertEqual(Upload.objects.get().state, Upload.State.UPLOADED)
 
     def test_refusal_is_shown(self):
         login(self)
@@ -239,6 +272,14 @@ class NoServiceTest(TestCase):
     async def test_events_need_login(self):
         response = await self.async_client.get(reverse('oven_events'))
         self.assertEqual(response.status_code, 403)
+
+
+class StartedFromTest(TestCase):
+    def test_kiosk_or_lan(self):
+        factory = RequestFactory()
+        for addr, expected in [('127.0.0.1', 'KIOSK'), ('::1', 'KIOSK'), ('192.168.1.20', 'LAN')]:
+            with self.subTest(addr):
+                self.assertEqual(views.started_from(factory.get('/', REMOTE_ADDR=addr)), expected)
 
 
 class ProfileForStartTest(TestCase):

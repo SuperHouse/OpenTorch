@@ -290,8 +290,15 @@ These come from `vendor-software-issues.md`.
    - **A session started from the UI is not a draft,** so `set` (safety rule 12) refuses it. Tuning comes in step 5.
    - **The page stacks below 1200 CSS px** (the zone tiles get too narrow side by side), and on a phone the zone tiles scroll sideways.
    - Not yet: "Ready in about N min", the probe pass on the profile card, dark mode and the wall display (step 6). Not yet tried on the oven.
-   - Seen on the simulator: during the heat-on set-up (a few seconds), opentorchd's status already says HEATING but still carries the previous session's profile and session. The page handles it. A small fix in `server.py` (set the profile before `sup.start()`) can wait.
-4. Session history and the upload queue (`sessions/`).
+   - Seen on the simulator: during the heat-on set-up (a few seconds), opentorchd's status already said HEATING but still carried the previous session's profile and session. The page handles it, and `server.py` was fixed in step 4.
+4. **Session history and the upload queue (done 2026-12-18, on the Mac with the simulator; 101 UI tests, 141 controller tests):** the app is `ui/oven_sessions/` (`sessions` is the label of Django's own session app). Decisions:
+   - **opentorchd writes a session record** beside each log (`session-<time>.json`, `controller/oven/sessionrecord.py`), and updates it at heat-on, READY, each change, heat-off and when the log closes. It holds the `session_uuid` (made at the start, so a repeated upload is safe), the start source (`from` in `start`: KIOSK for a browser on the oven's own computer, LAN for any other, CLI for `ovenctl.py`), and the times as `elapsed_s` of the log plus one wall-clock heat-on time, so a clock jump on the Pi (no clock battery) cannot make the times wrong. The CSV log is not changed, so Register's `reflow/sessionlog.py` still reads it.
+   - **The files are the history; the UI database keeps only the upload state** (`Upload`: WAITING, UPLOADED, REFUSED, LOCAL). A record that was never closed and is not the session of opentorchd now was cut short (opentorchd killed, computer stopped): it is uploaded as a FAULT, with heat-off at the last row of its log.
+   - **A session is uploaded after its log closes** (after the cool-down). Retries after 1, 2, 5, 10, 30, then every 60 minutes. A 400 or 422 stops the retries ("Refused", with Register's message and "Try again"). Run by `manage.py upload_sessions` from a timer (Phase 5) and "Upload now".
+   - **Only sessions with settings from Register are uploaded until step 5.** A session from `ovenctl.py heat --sv` or a TOML file has no paste profile in Register: "Local only".
+   - **Every logged-in page sends the heartbeat (safety rule 11),** not only the dashboard: the session history can be open during a session.
+   - Also fixed: during heat-on, opentorchd's status now has the new session and profile (before, the previous ones for a few seconds).
+   - Not yet: probe passes (`passes` is empty), the waiting count on the Settings page and in the dashboard's top bar.
 5. Tuning: stored drafts in the supervisor, the TOML import as a draft, saving and uploading settings versions.
 6. The rest of the screens: settings with the supervisor's limits, the on-screen keyboard, probe calibration, the wall display, dark mode.
 

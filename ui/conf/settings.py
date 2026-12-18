@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     'core',
     'profiles',
     'operator_view',
+    'oven_sessions',
     'django.contrib.staticfiles',
 ]
 

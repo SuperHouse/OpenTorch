@@ -19,7 +19,7 @@
                         <div>Last sync from Register</div>
                         <div class="small text-body-secondary">
                             {% if sync_state.last_success_dt %}
-                                {{ sync_state.last_success_dt|date:"j-N-Y H:i" }}
+                                {{ sync_state.last_success_dt|date:"j-M-Y H:i" }}
                             {% else %}
                                 Not yet
                             {% endif %}
@@ -38,7 +38,7 @@
                 {% if sync_state.last_error %}
                     <div class="alert alert-warning rounded-0 border-start-0 border-end-0 mb-0 small">
                         <i class="bi bi-exclamation-triangle me-1"></i>
-                        Last try {{ sync_state.last_attempt_dt|date:"j-N-Y H:i" }}: {{ sync_state.last_error }}
+                        Last try {{ sync_state.last_attempt_dt|date:"j-M-Y H:i" }}: {{ sync_state.last_error }}
                     </div>
                 {% endif %}
                 {% if sync_state.warnings %}
@@ -130,7 +130,7 @@
                             <div class="small text-body-secondary">
                                 {% if selected.source == 'OVEN' %}Saved on the oven{% else %}Made in Register{% endif %}
                                 {% if selected.created_by %}by {{ selected.created_by }}{% endif %},
-                                {{ selected.created_dt|date:"j-N-Y H:i" }}
+                                {{ selected.created_dt|date:"j-M-Y H:i" }}
                             </div>
                         </div>
                         <div class="text-end">
@@ -168,7 +168,7 @@
 {% endtimezone %}
 {% endblock content %}
 
-{% block extra_js %}
+{% block page_js %}
     {% if chart_data %}
         {{ chart_data|json_script:"target-data" }}
         <script src="{% static 'vendor/chartjs/chart.umd.js' %}"></script>
@@ -181,4 +181,4 @@
             btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Syncing…';
         });
     </script>
-{% endblock extra_js %}
+{% endblock page_js %}

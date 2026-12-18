@@ -2,8 +2,8 @@
 
 The browser UI of the OpenTorch reflow oven controller: a Django project, built like
 testomatic-ui, and a satellite of SuperHouse Register. Operators log in with their Register
-accounts. It has the operator view, and the paste profiles synced from Register. Later steps
-add the session history with uploads to Register, and tuning.
+accounts. It has the operator view (the Dashboard), the paste profiles synced from Register,
+and the session history with the uploads to Register. Later steps add tuning.
 
 The UI does not touch the serial port. The supervisor (`opentorchd`, in `../controller/`) owns
 the port, and the UI talks to it only through `controller/oven/client.py`. The design is
@@ -11,7 +11,8 @@ in `../replacement-plan.md` ("UI design", "Screens" and "Register integration").
 
 ## Status (2026-12-18)
 
-Phase 4, steps 1 to 3: the skeleton, the profile sync from Register, and the operator view.
+Phase 4, steps 1 to 4: the skeleton, the profile sync from Register, the operator view, and
+the session history with the uploads to Register.
 
 - The Testomatic layout: sidebar, top bar with the operator's name and avatar, footer with the
   version, and the login page.
@@ -21,6 +22,7 @@ Phase 4, steps 1 to 3: the skeleton, the profile sync from Register, and the ope
   chimes. The Register URL and API key are shown read only.
 - The Profiles page and the sync from Register (see "Profiles" below).
 - The operator view at `/` (see "Operator view" below).
+- The Session history page and the upload queue (see "Session history" below).
 - All front-end files are kept in `static/vendor/` (no CDN). See its README.
 
 ## Set-up on a development Mac
@@ -122,6 +124,38 @@ The fake oven heats at about 0.5 °C/s, so a session gets to its SVs in a few mi
 HTTP a browser opens at most 6 connections to one server, so the seventh page from the same
 browser does not load until one is closed. This does not affect the kiosk (one page).
 
+## Session history
+
+The page at `/sessions/`: the sessions, newest first, with the filters All, Faults and Not
+uploaded. The selected session shows how it ended, its facts (operator, where it was started
+from, heat-on and heat-off, time to READY, belt, SVs, bus misses), a chart of the whole session
+with markers, a link to its CSV log, and its upload state.
+
+- **The files of opentorchd are the history.** For each session, opentorchd writes the CSV log
+  and a record beside it (`session-<time>.json`, see `controller/oven/sessionrecord.py`). The
+  UI database only keeps the upload state. Logs from before 18-Dec-2026 have no record and are
+  not listed.
+- **A session that was cut short** (opentorchd killed, or the computer stopped) has a record
+  that was never closed. It is shown as a fault, with heat-off at the last row of its log.
+- Every page with the sidebar sends the heartbeat (safety rule 11), so the history can be read
+  during a session.
+
+**Uploads to Register** (`POST reflow/sessions/`, see `register/API.md`):
+
+- A session is uploaded when it has ended **and** its log is closed (after the cool-down), with
+  the log file. Register knows it by the `session_uuid` that opentorchd made at the start, so
+  a second upload of the same session does no harm.
+- Only sessions with settings from Register are uploaded. A session from
+  `ovenctl.py heat --sv` or a TOML file is "Local only" until tuning comes (step 5).
+- **Run it from a timer, every minute:** `.venv/bin/python manage.py upload_sessions`. The
+  systemd units come in Phase 5. "Upload now" on the page does the same at once.
+- No answer, or an error such as 401, 403 or 500: the session waits 1, 2, 5, 10, 30 and then
+  every 60 minutes before the next try. **400 or 422: Register refused the values,** and the
+  oven does not send them again by itself. The page shows Register's message and a "Try again"
+  button for when the cause is fixed.
+- Nothing is deleted from the oven after an upload.
+- Probe passes are not uploaded yet: they come with the probe calibration screen.
+
 ## Tests
 
 ```sh
@@ -130,7 +164,8 @@ browser does not load until one is closed. This does not affect the kiosk (one p
 
 The tests need `SECRET_KEY`, from `.env` or the environment.
 
-- The tests never use a real opentorchd: the test runner sets `OPENTORCH_SOCKET` and
-  `OPENTORCH_LOG_DIR` to a new folder in `/tmp`.
+- The tests never use a real opentorchd or the real Register: the test runner sets
+  `OPENTORCH_SOCKET` and `OPENTORCH_LOG_DIR` to a new folder in `/tmp`, and
+  `REGISTER_API_URL` to an address that never answers, whatever `.env` has.
 - The operator view tests start opentorchd with the fake oven in the test process. They need
   pyserial: `.venv/bin/pip install -r requirements-dev.txt`. Without it they are skipped.
