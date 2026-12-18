@@ -179,3 +179,21 @@ class RegisterLoginTest(TestCase):
             response = self.client.post(reverse('login'), {'username': 'ann@example.com', 'password': 'wrong'})
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'do not match')
+
+
+class RegisterSettingsCheckTest(TestCase):
+    def run_check(self):
+        from .checks import register_settings_check
+        return [w.id for w in register_settings_check(None)]
+
+    @override_settings(REGISTER_API_URL='https://register.example.com', REGISTER_API_KEY='key')
+    def test_good(self):
+        self.assertEqual(self.run_check(), [])
+
+    @override_settings(REGISTER_API_URL='register.example.com', REGISTER_API_KEY='key')
+    def test_no_scheme(self):
+        self.assertEqual(self.run_check(), ['core.W002'])
+
+    @override_settings(REGISTER_API_URL='', REGISTER_API_KEY='key')
+    def test_not_set(self):
+        self.assertEqual(self.run_check(), ['core.W001'])
