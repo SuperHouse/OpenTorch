@@ -280,6 +280,15 @@ These come from `vendor-software-issues.md`.
 | **4. Web UI** | `opentorch-ui` (Django): zone tiles, controls, live chart (SSE), profiles, probe capture, fault display, heartbeat, Register login, profile sync and session upload. Tuning on the oven (drafts, revisions, saving and uploading settings versions). From Phase 3: stored drafts in the supervisor, and the TOML import as a draft. The Register side (register#168 to #172) is done since 2026-12-17. | Pi + LAN | The operator can run a normal job from the touchscreen with a profile from Register, and the session appears in Register. Killing the UI during a session has no effect on the session. |
 | **5. Pi deployment + hardware watchdog** | Kiosk set-up, auto-start, watchdog relay wiring, operator procedure. | Pi at the oven | The vendor PC is no longer needed. The watchdog cuts heater drive when the controller is stopped. |
 
+### Phase 4 steps
+
+1. **Skeleton (done 2026-12-18, on the Mac; 20 tests pass):** `ui/` as a Django 5.2 project (`conf/`, `core/`), with the Testomatic layout (sidebar, top bar with the operator's avatar, footer with the version), login through Register from `register-satellite` (offline fallback included), the `DeviceSettings` page (profile sync interval, belt mm/min at 1 Hz, time zone, READY and fault chimes; the Register URL and key read only), and a placeholder operator view. The front-end libraries are in `ui/static/vendor/` (CoreUI 4.3.2, CoreUI Icons 3.0.1 free set, Bootstrap Icons 1.13.1, SimpleBar 6.3.3, Chart.js 4.4.0), and no page loads anything from the internet. Dev server port 8002. Set-up: `ui/README.md`.
+2. Profile sync from Register (`profiles/`), with "Sync now" and the sync interval.
+3. The socket client and the SSE relay, then the operator view (`operator/`): zone tiles, chart, Start / Stop, heartbeat (safety rule 11), the six states.
+4. Session history and the upload queue (`sessions/`).
+5. Tuning: stored drafts in the supervisor, the TOML import as a draft, saving and uploading settings versions.
+6. The rest of the screens: settings with the supervisor's limits, the on-screen keyboard, probe calibration, the wall display, dark mode.
+
 ## Hardware to get
 
 - A **USB-RS232 adapter with a genuine FTDI chip** (FT232R or similar) and a real RS-232 transceiver (MAX3232 class, ±5 V or more), with DTR and RTS wired to the DE9. The vendor PC's adapter failed on the 7N2 baud switching (R2 in `vendor-software-issues.md`), so avoid PL2303 and cheap clones.

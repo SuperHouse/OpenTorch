@@ -1,0 +1,71 @@
+{% extends "core/base-with-sidebar.html" %}
+
+{% block title %}
+    OpenTorch: Settings
+{% endblock title %}
+
+{% block h1 %}
+    Settings
+{% endblock h1 %}
+
+{% block content %}
+    <div class="row">
+        <div class="col-12 col-lg-7">
+            <form method="post">
+                {% csrf_token %}
+
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+                {% endif %}
+
+                <div class="card mb-3">
+                    <div class="card-header">Register</div>
+                    <div class="card-body">
+                        {% include "core/_settings_field.html" with field=form.profile_sync_interval %}
+                    </div>
+                </div>
+
+                <div class="card mb-3">
+                    <div class="card-header">Belt speed calibration</div>
+                    <div class="card-body">
+                        {% include "core/_settings_field.html" with field=form.belt_mm_per_min_per_hz %}
+                    </div>
+                </div>
+
+                <div class="card mb-3">
+                    <div class="card-header">Time zone</div>
+                    <div class="card-body">
+                        {% include "core/_settings_field.html" with field=form.timezone %}
+                    </div>
+                </div>
+
+                <div class="card mb-3">
+                    <div class="card-header">Sound</div>
+                    <div class="card-body">
+                        {% include "core/_settings_checkbox.html" with field=form.ready_chime %}
+                        {% include "core/_settings_checkbox.html" with field=form.fault_chime %}
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary">Save changes</button>
+            </form>
+        </div>
+
+        <div class="col-12 col-lg-5">
+            <div class="card mb-3">
+                <div class="card-header">Register connection</div>
+                <div class="card-body">
+                    <p class="text-body-secondary">
+                        These are set in <code>ui/.env</code> on the oven. This page cannot change them.
+                    </p>
+                    <dl class="row mb-0">
+                        <dt class="col-sm-4">URL</dt>
+                        <dd class="col-sm-8">{% if register_api_url %}<code>{{ register_api_url }}</code>{% else %}<span class="text-body-secondary">Not set</span>{% endif %}</dd>
+                        <dt class="col-sm-4">API key</dt>
+                        <dd class="col-sm-8 mb-0">{% if register_api_key %}<code>{{ register_api_key }}</code>{% else %}<span class="text-body-secondary">Not set</span>{% endif %}</dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock content %}

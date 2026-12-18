@@ -1,0 +1,40 @@
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <meta name="description" content="OpenTorch: the controller of the Torch R350 reflow oven.">
+        <title>
+            {% block title %}
+                OpenTorch
+            {% endblock title %}
+        </title>
+        <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
+        {# Vendor files are kept in static/vendor, not loaded from a CDN (see its README). #}
+        <link href="{% static 'vendor/coreui/css/coreui.min.css' %}" rel="stylesheet">
+        <link href="{% static 'vendor/coreui-icons/css/free.min.css' %}" rel="stylesheet">
+        <link href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}" rel="stylesheet">
+        <link href="{% static 'vendor/simplebar/simplebar.min.css' %}" rel="stylesheet">
+        <link rel="stylesheet" href="{% static 'css/style.css' %}" />
+        {% block extra_head %}
+        {% endblock extra_head %}
+    </head>
+
+    <body style="background-color: #e5edf5;">
+        <div class="wrapper d-flex flex-row align-items-stretch">
+            {% block main %}
+                {% block content %}
+                {% endblock content %}
+            {% endblock main %}
+        </div>
+
+        <script src="{% static 'vendor/simplebar/simplebar.min.js' %}"></script>
+        <script src="{% static 'vendor/coreui/js/coreui.bundle.min.js' %}"></script>
+        <script src="{% static 'js/script.js' %}"></script>
+
+        {% block extra_js %}
+        {% endblock extra_js %}
+    </body>
+</html>

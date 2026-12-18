@@ -13,3 +13,8 @@ tools/mdb_dump/*.class
 
 # Shows login details for the vendor software
 R350 Screenshots/User details.PNG
+
+# The UI (ui/): local database, collected static files, secrets
+ui/db.sqlite3
+ui/staticfiles/
+ui/.env

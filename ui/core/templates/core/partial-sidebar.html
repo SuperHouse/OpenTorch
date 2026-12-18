@@ -1,0 +1,54 @@
+{% load static %}
+<aside class="sidebar sidebar-fixed sidebar-lg-show" id="sidebar">
+    <div class="sidebar-brand d-none d-md-flex">
+        <a class="sidebar-brand-full" href="https://www.superhouse.tv/" target="_blank" rel="noopener noreferrer">
+            <img src="{% static 'img/superhouse.png' %}" alt="SuperHouse" style="max-height: 120px; max-width: 200px; padding: 10px 0;">
+        </a>
+    </div>
+    {% if user.is_authenticated %}
+        <ul class="sidebar-nav" data-coreui="navigation" data-simplebar>
+            {% with url_name=request.resolver_match.url_name %}
+            <li class="nav-item">
+                <a class="nav-link {% if url_name == 'home' %}active{% endif %}" href="{% url 'home' %}">
+                    <i class="nav-icon cil-fire"></i>
+                    Operator View
+                </a>
+            </li>
+            {% if user.is_staff %}
+                <li class="nav-item">
+                    <a class="nav-link {% if url_name == 'device_settings_edit' %}active{% endif %}" href="{% url 'device_settings_edit' %}">
+                        <i class="nav-icon cil-settings"></i>
+                        Settings
+                    </a>
+                </li>
+            {% endif %}
+            {% if user.is_superuser %}
+                <li class="nav-item">
+                    <a class="nav-link" href="{% url 'admin:index' %}">
+                        <i class="nav-icon cil-cog"></i>
+                        Admin
+                    </a>
+                </li>
+            {% endif %}
+            {% endwith %}
+        </ul>
+        <form id="logout-form" method="post" action="{% url 'logout' %}" class="nav-link">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-link nav-link p-0 text-center w-100 border-0">
+                <i class="nav-icon cil-account-logout"></i>
+                Log out
+            </button>
+        </form>
+        <div class="sidebar-footer border-top">
+            <div class="text-center py-3">
+                <div class="fw-semibold">
+                    <img src="{% static 'img/favicon.svg' %}" alt="" style="height: 1.2em; vertical-align: -0.2em;">
+                    OpenTorch
+                </div>
+                <div style="font-size: 0.7rem; opacity: 0.5; margin-top: 4px;">
+                    <a href="https://github.com/SuperHouse/OpenTorch" target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: none;">v{{ VERSION }}</a>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+</aside>
