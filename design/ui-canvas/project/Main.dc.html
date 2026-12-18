@@ -66,7 +66,7 @@ body{margin:0}
     <div style="position: absolute; inset: 0; background: rgba(15, 23, 42, 0.45); z-index: 10; display: flex; align-items: center; justify-content: center">
       <div role="alertdialog" aria-labelledby="lo-title" style="width: 560px; box-sizing: border-box; background: {{c.card}}; border-radius: 12px; box-shadow: 0 20px 50px rgba(0,0,0,0.35); padding: 24px; display: flex; flex-direction: column; gap: 12px">
         <h2 id="lo-title" style="margin: 0; font-size: 22px; font-weight: 700; color: {{c.heading}}">Log out while the oven is running?</h2>
-        <p style="margin: 0; font-size: 16px; line-height: 1.45; color: {{c.text}}">If nobody logs in, the run stops at <b>{{stopAt}}</b>, 5 minutes after you log out. The heaters go off and the belt cools the oven.</p>
+        <p style="margin: 0; font-size: 16px; line-height: 1.45; color: {{c.text}}">If nobody logs in, the session stops at <b>{{stopAt}}</b>, 5 minutes after you log out. The heaters go off and the belt cools the oven.</p>
         <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px">
           <button type="button" onClick="{{closeConfirm}}" style="height: 56px; padding: 0 22px; border: 1px solid {{c.btnBorder}}; border-radius: 8px; background: {{c.card}}; color: {{c.heading}}; font-size: 16px; font-weight: 600; font-family: inherit">Stay logged in</button>
           <a href="LoginRunning.dc.html" style="height: 56px; padding: 0 24px; box-sizing: border-box; border-radius: 8px; background: #1f2937; color: #ffffff; font-size: 16px; font-weight: 700; display: flex; align-items: center; text-decoration: none">Log out</a>
@@ -477,7 +477,7 @@ class Component extends DCLogic {
         statusRows: pvRows('6.00 Hz, running', 'In', '0 missed in 10 min', '2 (this screen, 1 on LAN)'),
         probes: [{ label: 'T1', value: probeNow + ' °C', color: c.text }, Object.assign({ label: 'T2' }, open), Object.assign({ label: 'T3' }, open), Object.assign({ label: 'T4' }, open)] }, STOP),
       cooling: Object.assign({ clock: '14:36', uiCount: '2 UIs', barMessage: 'Stopped at 14:31 · belt cooling, hottest zone ' + hottest + ' °C',
-        actionTitle: 'Start heating', actionSub: 'Starts a new run with this profile.', beltStrip: 'Belt 6.00 Hz, cooling',
+        actionTitle: 'Start heating', actionSub: 'Starts a new session with this profile.', beltStrip: 'Belt 6.00 Hz, cooling',
         statusRows: pvRows('Cooling to below 80 °C', 'Out', '0 missed in 10 min', '2 (this screen, 1 on LAN)'),
         probes: [{ label: 'T1', value: '41 °C', color: c.text }, Object.assign({ label: 'T2' }, open), Object.assign({ label: 'T3' }, open), Object.assign({ label: 'T4' }, open)] }, START),
       fault: Object.assign({ clock: '14:34', uiCount: '2 UIs', barMessage: 'Zone 7 stopped answering. Heaters off, belt cooling.',
@@ -489,16 +489,16 @@ class Component extends DCLogic {
     return Object.assign({}, V, {
       barWeight: (isFault || isOff) ? 600 : 500, stateLabel: STATE[0], pillFg: {"OFF": "#374151", "IDLE": "#374151", "HEATING": "#C2410C", "READY": "#15803D", "COOLING": "#854D0E", "FAULT": "#DC2626"}[STATE[0]], barBg: STATE[1], barFg: STATE[2], barLine: STATE[2] === '#ffffff' ? 'rgba(255,255,255,0.45)' : 'rgba(17,24,39,0.35)',
       isOff, notOff: !isOff, canChange: isIdle || isCooling, recordOff: !isReady && !isCooling, chartEmpty: isIdle || isOff,
-      chartMsg: isOff ? 'No readings while the oven is off. They come back when it answers after Start.' : 'No run yet. The chart starts at heat-on.',
+      chartMsg: isOff ? 'No readings while the oven is off. They come back when it answers after Start.' : 'No session yet. The chart starts at heat-on.',
       miniDots, hasTip: !!tip, tip: tip || {},
       confirmOpen, closeConfirm: () => this.setState({ confirm: false }), stopAt: (() => { const v = 14 * 60 + 17 + Math.floor(now) + 5; return Math.floor(v / 60) + ':' + String(v % 60).padStart(2, '0'); })(),
       menuOpen, menuExpanded: menuOpen ? 'true' : 'false', menuBg: menuOpen ? (STATE[2] === '#ffffff' ? 'rgba(255,255,255,0.2)' : 'rgba(17,24,39,0.12)') : 'transparent',
       toggleMenu: () => this.setState({ menu: !menuOpen }), closeMenu: () => this.setState({ menu: false }),
       menuItems: [
         { label: 'Operator view', click: noop, href: '#', note: '', current: 'page', weight: 700, bg: c.track, fg: c.heading, pe: 'none', disabled: 'false', rule: false },
-        { label: 'Profiles', click: noop, href: running ? '#' : 'Profiles.dc.html', note: running ? 'Not during a run' : '', current: 'false', weight: 500, bg: 'transparent', fg: running ? c.muted : c.heading, pe: running ? 'none' : 'auto', disabled: running ? 'true' : 'false', rule: false },
-        { label: 'Run history', click: noop, href: 'History.dc.html', note: '', current: 'false', weight: 500, bg: 'transparent', fg: c.heading, pe: 'auto', disabled: 'false', rule: false },
-        { label: 'Settings', click: noop, href: running ? '#' : 'Settings.dc.html', note: running ? 'Not during a run' : '', current: 'false', weight: 500, bg: 'transparent', fg: running ? c.muted : c.heading, pe: running ? 'none' : 'auto', disabled: running ? 'true' : 'false', rule: false },
+        { label: 'Profiles', click: noop, href: running ? '#' : 'Profiles.dc.html', note: running ? 'Not during a session' : '', current: 'false', weight: 500, bg: 'transparent', fg: running ? c.muted : c.heading, pe: running ? 'none' : 'auto', disabled: running ? 'true' : 'false', rule: false },
+        { label: 'Session history', click: noop, href: 'History.dc.html', note: '', current: 'false', weight: 500, bg: 'transparent', fg: c.heading, pe: 'auto', disabled: 'false', rule: false },
+        { label: 'Settings', click: noop, href: running ? '#' : 'Settings.dc.html', note: running ? 'Not during a session' : '', current: 'false', weight: 500, bg: 'transparent', fg: running ? c.muted : c.heading, pe: running ? 'none' : 'auto', disabled: running ? 'true' : 'false', rule: false },
         { label: 'Log out', click: running ? () => this.setState({ menu: false, confirm: true }) : noop, href: running ? '#' : 'Login.dc.html', note: 'Operator Name', current: 'false', weight: 500, bg: 'transparent', fg: c.heading, pe: 'auto', disabled: 'false', rule: true }
       ],
       c, isDark, isLight: !isDark, themeLabel: isDark ? 'Switch to light mode' : 'Switch to dark mode',

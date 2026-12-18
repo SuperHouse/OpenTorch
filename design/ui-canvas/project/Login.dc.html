@@ -49,7 +49,7 @@ body{margin:0}
       </div>
       <sc-if value="{{running}}" hint-placeholder-val="{{ false }}">
         <div role="status" style="border: 1px solid #f59e0b; background: #fffbeb; border-radius: 8px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px">
-          <span style="font-size: 16px; font-weight: 700; color: #92400e">Nobody is logged in. The run stops at 14:36 unless someone logs in.</span>
+          <span style="font-size: 16px; font-weight: 700; color: #92400e">Nobody is logged in. The session stops at 14:36 unless someone logs in.</span>
           <span style="font-size: 13px; color: #92400e">Then the heaters go off and the belt cools the oven.</span>
         </div>
       </sc-if>
@@ -128,7 +128,7 @@ class Component extends DCLogic {
 
     const running = (this.props.running ?? 'no') === 'yes';
     const hdr = running
-      ? { label: 'READY', bg: '#15803D', fg: '#ffffff', pill: '#15803D', weight: 700, clock: '14:31', msg: 'Nobody logged in · the run stops at 14:36' }
+      ? { label: 'READY', bg: '#15803D', fg: '#ffffff', pill: '#15803D', weight: 700, clock: '14:31', msg: 'Nobody logged in · the session stops at 14:36' }
       : { label: 'IDLE', bg: '#D1D5DB', fg: '#111827', pill: '#374151', weight: 500, clock: '07:58', msg: 'Log in to use the oven' };
     return {
       hdr, running, people, rows, error: st.error || '',

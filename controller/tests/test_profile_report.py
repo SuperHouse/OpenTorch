@@ -24,7 +24,7 @@ def curve(corners, t):
 
 
 def write_log(path, corners, offset=100.0, period=2.5, probe="T1", extra=()):
-    """A run log as ovenctl.py writes it: zone rows, other probes open, events."""
+    """A session log as ovenctl.py writes it: zone rows, other probes open, events."""
     with open(path, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["time", "elapsed_s", "state", "device", "pv", "out", "sv", "note"])
@@ -43,7 +43,7 @@ def write_log(path, corners, offset=100.0, period=2.5, probe="T1", extra=()):
 class TestProfileReport(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
-        self.path = os.path.join(self.dir.name, "run.csv")
+        self.path = os.path.join(self.dir.name, "session.csv")
 
     def tearDown(self):
         self.dir.cleanup()

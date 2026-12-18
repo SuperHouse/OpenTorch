@@ -2,19 +2,19 @@
 """Command-line control of the R350.
 
 Through the service (opentorchd must run):
-  ovenctl.py status                           state, zones, sensors, belt, run
+  ovenctl.py status                           state, zones, sensors, belt, session
   ovenctl.py heat --profile F | --sv 100 [--zones 1-12] [--minutes 30] [--belt-hz 5]
                                               start, watch, stop when the time is up
   ovenctl.py set [11=250 12=-5 ...] [--belt-hz 5.8]
-                                              change the run that `heat` started: a new
+                                              change the session that `heat` started: a new
                                               SV, or +N / -N from the SV now
   ovenctl.py watch                            show the readings until Ctrl-C
   ovenctl.py stop                             heat off (also: off)
   ovenctl.py reset                            acknowledge a fault
   ovenctl.py belt HZ                          run the belt by hand (0 = stop), IDLE only
-An open `heat` or `watch` counts as an open UI (safety rule 11): it keeps a run
-going. Ctrl-C in `heat` stops the run; Ctrl-C in `watch` only leaves. If the
-terminal closes, the run goes on and the service stops it after 5 minutes,
+An open `heat` or `watch` counts as an open UI (safety rule 11): it keeps a session
+going. Ctrl-C in `heat` stops the session; Ctrl-C in `watch` only leaves. If the
+terminal closes, the session goes on and the service stops it after 5 minutes,
 unless another UI or `watch` is open by then.
 
 Direct mode, where this program opens the serial port itself (opentorchd must
@@ -53,7 +53,7 @@ from oven import protocol as pr
 from oven.bus import Bus, BusError
 from oven.client import Client, ServiceError, ServiceLost, default_socket
 from oven.profile import Profile
-from oven.runlog import Log
+from oven.sessionlog import Log
 from oven.supervisor import Limits, Refused, Supervisor
 
 LOG_DIR = Path(__file__).parent / "logs"
@@ -125,7 +125,7 @@ def heat(sup, setpoints, seconds, after, period=PERIOD, out=print, belt_hz=None)
         if sup.heating:
             run(sup, seconds, lambda s: not s.heating, period, out)
     finally:
-        sup.stop("end of run" if sup.heating else "exit")
+        sup.stop("end of session" if sup.heating else "exit")
         if sup.belt is not None and sys.exc_info()[0] is not None:
             belt_left_running(sup)
     if after > 0 or sup.belt is not None:
@@ -203,14 +203,14 @@ def show_status(st, out=print):
     b = st["belt"]
     out(f"Belt: {b['state']}, command {b['command_hz']:.2f} Hz, output {b['output_hz']:.2f} Hz, "
         f"error {b['error']}" if b else "Belt: no reply")
-    if st["run"]:
-        r = st["run"]
-        out(f"{'Run' if r['ended'] is None else 'Last run'}: '{st['profile']['name']}', "
+    if st["session"]:
+        r = st["session"]
+        out(f"{'Session' if r['ended'] is None else 'Last session'}: '{st['profile']['name']}', "
             f"started {r['started']}" + (f" by {r['user']}" if r["user"] else "")
             + (f", ended {r['ended']} ({r['end_text']})" if r["ended"] else "")
             + f", {r['misses']} missed replies, log {r['log']}")
     out(f"Open UIs: {st['clients']}" + (
-        f"; the run stops in {st['stops_in_s']} s if none reports" if st["heating"] else ""))
+        f"; the session stops in {st['stops_in_s']} s if none reports" if st["heating"] else ""))
 
 
 def event_lines(event, t0):
@@ -249,11 +249,11 @@ def follow(path, on_status, out=print):
 
 
 def service_heat(path, profile, seconds, user, out=print):
-    """Start a run, stop it after `seconds`, watch the cool-down. Returns the
+    """Start a session, stop it after `seconds`, watch the cool-down. Returns the
     fault, or None."""
     with Client(path) as control:
         started = control.request("start", profile=profile, user=user)["status"]
-        log = started["run"]["log"]
+        log = started["session"]["log"]
         out(f"Started, log {log}")
         end = time.monotonic() + seconds
         last = [started]
@@ -261,8 +261,8 @@ def service_heat(path, profile, seconds, user, out=print):
 
         def on_status(st):
             last[0] = st
-            if not st["run"] or st["run"]["log"] != log:
-                return True                 # somebody started another run
+            if not st["session"] or st["session"]["log"] != log:
+                return True                 # somebody started another session
             if st["heating"] and time.monotonic() >= end and not stopped:
                 stopped.append(1)
                 control.request("stop", user=f"{user} (time is up)")
@@ -271,7 +271,7 @@ def service_heat(path, profile, seconds, user, out=print):
             follow(path, on_status, out)
         except KeyboardInterrupt:
             st = control.status()
-            if st["heating"] and st["run"]["log"] == log:
+            if st["heating"] and st["session"]["log"] == log:
                 control.request("stop", user=f"{user} (Ctrl-C)")
                 out("\nheat is off; opentorchd cools the oven down")
             else:
@@ -347,7 +347,7 @@ def service_main(args):
         sys.exit(f"Refused: {e}")
     except ServiceLost as e:
         sys.exit(f"{e}\n" + (
-            "If a run was going, the service stops it by itself when no UI is open."
+            "If a session was going, the service stops it by itself when no UI is open."
             if args.cmd in ("heat", "watch") else
             "Start opentorchd, or use --port P for direct mode."))
 
@@ -431,7 +431,7 @@ def main():
     direct.add_argument("--vfd-every", type=int,
                    help="read the VFD status every N polls, 0 = never (default 5)")
     direct.add_argument("--period", type=float, help=f"s between polls (default {PERIOD})")
-    direct.add_argument("--log", help="CSV path (default: logs/run-<time>.csv)")
+    direct.add_argument("--log", help="CSV path (default: logs/session-<time>.csv)")
     args = ap.parse_args()
     only_direct = dict(after=120, belt_cool=Limits.belt_cool_pv, margin=Limits.overtemp_margin,
                        fail_polls=Limits.comms_fail_polls, no_sensors=False, vfd_every=5,
@@ -482,7 +482,7 @@ def main():
             if not confirm(what, args.yes):
                 return
             LOG_DIR.mkdir(exist_ok=True)
-            path = args.log or LOG_DIR / f"run-{datetime.now():%Y%m%d-%H%M}.csv"
+            path = args.log or LOG_DIR / f"session-{datetime.now():%Y%m%d-%H%M}.csv"
             log = Log(path)
             limits = Limits(overtemp_margin=args.margin, comms_fail_polls=args.fail_polls,
                             belt_cool_pv=args.belt_cool)

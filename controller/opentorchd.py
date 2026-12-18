@@ -5,7 +5,7 @@
   opentorchd.py --fake                            the simulated oven
 
 It owns the serial port, applies the safety rules (oven/supervisor.py), writes
-a CSV log of every run, and serves the clients (ovenctl, the UI) on a Unix
+a CSV log of every session, and serves the clients (ovenctl, the UI) on a Unix
 socket (oven/server.py). Ctrl-C or SIGTERM sends heat-off and ends it.
 
 When it starts, or finds the oven powered up, it sends heat-off to every zone:
@@ -66,7 +66,7 @@ def main():
     ap.add_argument("--socket", help=f"default {default_socket()}")
     ap.add_argument("--log-dir", help="default: logs/ beside this file")
     ap.add_argument("--ui-timeout", type=float, metavar="S",
-                    help="stop a run after this long without a UI (default 300 s)")
+                    help="stop a session after this long without a UI (default 300 s)")
     args = ap.parse_args()
     try:
         cfg = load_config(args.config) if args.config else {}

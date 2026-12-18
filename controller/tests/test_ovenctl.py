@@ -48,14 +48,14 @@ class TestOvenctl(unittest.TestCase):
             path.write_text("setpoints = [0, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]")
             self.assertEqual(ovenctl.load_profile(path), ("p", {2: 120}, None))
 
-    def test_heat_run(self):
+    def test_heat_session(self):
         sup, oven = make()
         self.assertIsNone(ovenctl.heat(sup, {2: 30, 3: 30}, 0.3, 0, period=0, out=quiet))
         self.assertIs(sup.state, State.IDLE)
         self.assertEqual(heat_ons(oven), [51, 52, 53])
         self.assertEqual(commands(oven)[-12][0], 51)          # final heat-off: zone 1 first
 
-    def test_heat_run_waits_for_belt_cool_down(self):
+    def test_heat_session_waits_for_belt_cool_down(self):
         sup, oven = make(limits=Limits(belt_cool_pv=25))
         self.assertIsNone(ovenctl.heat(sup, {3: 30}, 0.3, 0, period=0, out=quiet, belt_hz=5))
         self.assertIsNone(sup.belt)

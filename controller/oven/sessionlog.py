@@ -1,4 +1,4 @@
-"""CSV log of a run on the oven: one row per reading and per event."""
+"""CSV log of a session on the oven: one row per reading and per event."""
 
 import csv
 import sys
@@ -27,7 +27,7 @@ class Log:
             except OSError as e:
                 # a full disk must not stop the control loop
                 self.w = None
-                print(f"RUN LOG STOPPED: {e}", file=sys.stderr)
+                print(f"SESSION LOG STOPPED: {e}", file=sys.stderr)
 
     def event(self, text, out=print):
         out(f"{datetime.now():%H:%M:%S}  ** {text}")

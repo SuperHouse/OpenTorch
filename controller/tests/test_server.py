@@ -11,7 +11,7 @@ import opentorchd
 from oven import protocol as pr
 from oven.bus import Bus, PortLost
 from oven.client import Client, ServiceError, ServiceLost
-from oven.runlog import Log
+from oven.sessionlog import Log
 from oven.server import Service, SocketServer
 from oven.supervisor import Limits, State, Supervisor
 
@@ -72,22 +72,22 @@ class ServiceCase(unittest.TestCase):
 
 
 class TestService(ServiceCase):
-    def test_run_stop_and_log(self):
+    def test_session_stop_and_log(self):
         self.start_service(limits=Limits(belt_cool_pv=25))
         st = self.client.request("start", profile=profile(z3=40), user="jon")["status"]
         self.assertEqual(st["state"], "HEATING")
         self.assertEqual(st["profile"]["setpoints"][2], 40)
-        self.assertEqual(st["run"]["user"], "jon")
+        self.assertEqual(st["session"]["user"], "jon")
         self.wait(lambda s: s["zones"]["Z3"]["pv"] >= 35)
         st = self.connect().request("stop", user="tom")["status"]       # another client
         self.assertEqual(st["state"], "COOLING")
         self.assert_all_off()
-        self.assertEqual(st["run"]["end_reason"], "stopped")
+        self.assertEqual(st["session"]["end_reason"], "stopped")
         st = self.wait(lambda s: s["state"] == "IDLE")
         self.assertEqual(st["belt"]["state"], "stopped")
         self.wait(lambda s: not s["logging"])
         self.assertEqual(heat_ons(self.oven), [51, 53])
-        text = (self.dir / "logs" / st["run"]["log"]).read_text()
+        text = (self.dir / "logs" / st["session"]["log"]).read_text()
         for part in ("start requested by jon", "HEAT ON", "stop by tom", "CONVEYOR STOP",
                      "COOLING -> IDLE"):
             self.assertIn(part, text)
@@ -165,7 +165,7 @@ class TestService(ServiceCase):
 
     # --- safety
 
-    def test_no_ui_stops_the_run(self):
+    def test_no_ui_stops_the_session(self):
         self.start_service(ui_timeout=0.6)
         self.client.request("start", profile=profile(z3=60))
         end = time.monotonic() + 1.2
@@ -176,7 +176,7 @@ class TestService(ServiceCase):
         self.assertTrue(st["heating"])
         self.assertEqual(st["clients"], 1)
         st = self.wait(lambda s: not s["heating"], 5)        # status alone does not count
-        self.assertEqual(st["run"]["end_reason"], "no UI")
+        self.assertEqual(st["session"]["end_reason"], "no UI")
         self.assertIsNone(st["fault"])
         self.assert_all_off()
         self.client.request("heartbeat", client="page-1")    # a UI comes back: stays off
@@ -215,7 +215,7 @@ class TestService(ServiceCase):
         start = self.service.submit("start", {"profile": profile(z4=60)})
         self.assertTrue(stop.result(10)["ok"])
         self.assertTrue(start.result(10)["ok"])
-        self.assertEqual(len(list((self.dir / "logs").glob("*"))), 2)   # a log per run
+        self.assertEqual(len(list((self.dir / "logs").glob("*"))), 2)   # a log per session
 
     def test_fault_and_reset(self):
         self.start_service(limits=Limits(belt_cool_pv=25))
@@ -223,7 +223,7 @@ class TestService(ServiceCase):
         self.oven.cards[53][pr.PV] = 200
         st = self.wait(lambda s: s["state"] == "FAULT")
         self.assertIn("over-temperature", st["fault"])
-        self.assertEqual(st["run"]["end_reason"], "fault")
+        self.assertEqual(st["session"]["end_reason"], "fault")
         self.assert_all_off()
         with self.assertRaises(ServiceError):
             self.client.request("start", profile=profile(z3=60))
@@ -251,7 +251,7 @@ class TestService(ServiceCase):
         self.assert_all_off()
         self.assertEqual(self.oven.vfd[pr.VFD_CMD], pr.VFD_RUN)
 
-    def test_dead_socket_server_stops_the_run(self):
+    def test_dead_socket_server_stops_the_session(self):
         self.start_service()
         self.client.request("start", profile=profile(z3=60))
         self.service.alive = lambda: False                   # nobody could send a stop
@@ -297,9 +297,9 @@ class TestService(ServiceCase):
                                  user="jon")["status"]
         self.assertEqual(st["profile"]["setpoints"][2:4], [55, 60])
         self.assertEqual((st["profile"]["version"], st["profile"]["belt_hz"]), ("rev 2", 6))
-        self.assertEqual(len(st["run"]["changes"]), 1)
-        self.assertEqual(st["run"]["changes"][0]["user"], "jon")
-        self.assertEqual(before["run"]["changes"], [])
+        self.assertEqual(len(st["session"]["changes"]), 1)
+        self.assertEqual(st["session"]["changes"][0]["user"], "jon")
+        self.assertEqual(before["session"]["changes"], [])
         self.assertIn("trips_at", st["zones"]["Z3"])
         self.assertEqual(self.oven.cards[53][pr.SV], 55)
         for bad in [{"zones": {"5": 60}}, {"zones": {"3": 55.5}}, {"zones": {"x": 55}},
@@ -310,7 +310,7 @@ class TestService(ServiceCase):
         self.client.request("stop")
         with self.assertRaisesRegex(ServiceError, "not heating"):
             self.client.request("set", zones={"3": 50})
-        text = (self.dir / "logs" / st["run"]["log"]).read_text()
+        text = (self.dir / "logs" / st["session"]["log"]).read_text()
         self.assertIn("CHANGED: Z3 60->55, belt 5.00->6.00 Hz", text)
 
     def test_set_refused_for_a_saved_version(self):
@@ -405,7 +405,7 @@ class TestPortLost(unittest.TestCase):
         bus.close()
         Bus(os.ttyname(s)).close()
 
-    def test_full_disk_does_not_stop_a_run(self):
+    def test_full_disk_does_not_stop_a_session(self):
         import contextlib
         import io
         log = Log(None)
@@ -418,7 +418,7 @@ class TestPortLost(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()) as err:
             log.row("ready", "Z1", (1, 2, 3))
             log.row("ready", "Z1", (1, 2, 3))
-        self.assertEqual(err.getvalue().count("RUN LOG STOPPED"), 1)
+        self.assertEqual(err.getvalue().count("SESSION LOG STOPPED"), 1)
 
 
 class TestConfig(unittest.TestCase):

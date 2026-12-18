@@ -7,12 +7,12 @@ States (replacement-plan.md, "Oven states"):
   IDLE     powered, heaters off, belt stopped.
   HEATING  heaters on, zones not yet settled. Do not load boards.
   READY    heaters on, every zone settled at its SV. Load boards.
-  COOLING  heaters off after a run, until every zone is below `belt_cool_pv`
+  COOLING  heaters off after a session, until every zone is below `belt_cool_pv`
            and the belt (if the supervisor runs it) has been stopped.
            start() is allowed, as in IDLE.
   FAULT    a safety rule fired. Latched, also while the oven has no power:
            reset() is needed before the next start().
-HEATING -> READY when every zone of the run is within `ready_band` of its SV
+HEATING -> READY when every zone of the session is within `ready_band` of its SV
 for `ready_hold_s`; back to HEATING when a zone is outside `ready_lost_band`
 for `ready_lost_s`. The safety rules are the same in both (`heating`).
 
@@ -34,7 +34,7 @@ Safety rules (replacement-plan.md, "Safety requirements"):
     later for such a zone. PV above OPEN_TC_PV (open thermocouple)
     is a fault too. After a stop PVs rise for about a minute (heat stored in
     the plates); that is only logged.
-  - Setpoints changed during a run (rule 12, change()): the limits above are
+  - Setpoints changed during a session (rule 12, change()): the limits above are
     calculated again. One that goes up does so at once. One that goes down
     follows the PV down: until the PV is RELEASE_BELOW under the new limit,
     the zone trips at the old limit or at its lowest PV since the change +
@@ -61,7 +61,7 @@ from enum import Enum
 from . import protocol as pr
 from .bus import BusError
 from .devices import AL2_HEAT, OPEN_TC_PV, SensorCard, Vfd, ZoneCard
-from .runlog import Log
+from .sessionlog import Log
 
 ENABLE_SV = 5   # °C, zone 1 SV when it runs only as the heater-contactor enable
 
@@ -148,7 +148,7 @@ class Supervisor:
         self.belt = None             # Hz while the supervisor runs the belt, else None
         self.state = State.IDLE
         self.fault = None
-        self.setpoints = {}          # zone number -> SV of the current/last run
+        self.setpoints = {}          # zone number -> SV of the current/last session
         self.pending_off = []        # ZoneCards whose heat-off was not acked
         self.last = {}               # device name -> last reading or None
         self.stats = {}              # device name -> Counter (see _poll)
@@ -233,7 +233,7 @@ class Supervisor:
             except BusError:
                 raise Refused(f"{z.name} does not answer (oven not started?)") from None
         # the limits that apply once it heats: a zone still hot from a hotter
-        # run must not start a run that trips on the first poll
+        # session must not start a session that trips on the first poll
         hot = self._over_limit(before, setpoints, heating=True)
         if hot:
             raise Refused("; ".join(hot))
@@ -268,7 +268,7 @@ class Supervisor:
         self._settled_since = None
         self._outside_since.clear()
         for st in self.stats.values():
-            st["fail_run"] = 0       # misses from before the run do not count
+            st["fail_run"] = 0       # misses from before the session do not count
         try:
             self.z1.heat_on()
             for zone in sorted(setpoints):
@@ -281,17 +281,17 @@ class Supervisor:
                    + "".join(f", Z{n}" for n in sorted(setpoints) if n != 1))
 
     def change(self, setpoints=None, belt_hz=None):
-        """Change SVs and the belt speed of the run that is going on (safety
+        """Change SVs and the belt speed of the session that is going on (safety
         rule 12). setpoints: {zone number: SV}, only the zones to change; they
-        must be zones of this run, so nothing is turned on or off. If a card
-        or the drive does not take its value, the run is stopped as a fault,
+        must be zones of this session, so nothing is turned on or off. If a card
+        or the drive does not take its value, the session is stopped as a fault,
         because the oven would heat at unknown settings."""
         if not self.heating:
             raise Refused(f"the oven is not heating (state {self.state.name})")
         new = {}
         for zone, sv in (setpoints or {}).items():
             if zone not in self.setpoints:
-                raise Refused(f"zone {zone} is not heated in this run; "
+                raise Refused(f"zone {zone} is not heated in this session; "
                               "a change cannot turn it on")
             if sv == 0:
                 raise Refused(f"a change cannot turn zone {zone} off")
@@ -301,7 +301,7 @@ class Supervisor:
                 new[zone] = sv
         if belt_hz is not None:
             if self.belt is None:
-                raise Refused("this run does not use the conveyor")
+                raise Refused("this session does not use the conveyor")
             if not 0 < belt_hz <= self.limits.max_belt_hz:
                 raise Refused(f"conveyor {belt_hz} Hz is outside 0-{self.limits.max_belt_hz} Hz")
             if round(belt_hz * 100) == round(self.belt * 100):
@@ -349,7 +349,7 @@ class Supervisor:
             self._heat_is_off(reason)
 
     def trip(self, reason):
-        """Stop a run as a fault, for a cause found outside this class."""
+        """Stop a session as a fault, for a cause found outside this class."""
         if self.heating:
             self._trip(reason)
 

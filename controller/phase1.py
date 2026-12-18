@@ -37,7 +37,7 @@ from pathlib import Path
 
 from oven import protocol as pr
 from oven.bus import Bus, BusError
-from oven.runlog import Log
+from oven.sessionlog import Log
 
 MAX_TEST_SV = 100        # °C, hard cap on the heat-test setpoint
 OVERSHOOT_ABORT = 15     # °C above the test SV on the zone under test

@@ -1,4 +1,4 @@
-"""Oven settings for a run: SV per zone and belt speed, with where they came
+"""Oven settings for a session: SV per zone and belt speed, with where they came
 from. The SV and belt limits are checked by Supervisor.start(), not here."""
 
 from dataclasses import dataclass
@@ -13,7 +13,7 @@ class Profile:
     belt_hz: float | None = None
     source: str = ""             # e.g. "register", "cli"
     version: str = ""
-    draft: bool = False          # only a draft may be changed during its run (rule 12)
+    draft: bool = False          # only a draft may be changed during its session (rule 12)
 
     @classmethod
     def parse(cls, p, default_name="unnamed"):

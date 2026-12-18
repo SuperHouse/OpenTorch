@@ -13,7 +13,7 @@ and "id" if the client wants it back in the reply. A reply has "ok", and
   status                        {"status": {...}}, see Service._snapshot
   start {profile, user}         profile: see profile.py
   set {zones, belt_hz, version, user}
-                                change the run that is going on, only if its
+                                change the session that is going on, only if its
                                 profile has draft = true. zones: {"11": 250},
                                 only the SVs to change. version: the new
                                 revision of the draft, for the records
@@ -43,7 +43,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .profile import Profile
-from .runlog import Log
+from .sessionlog import Log
 from .supervisor import Refused, State
 
 CLIENT_SEEN_S = 90          # a client counts as open this long after a heartbeat
@@ -65,8 +65,8 @@ class Service:
         self.requests = queue.SimpleQueue()     # its put() is safe in a signal handler
         self.quit = False
         self.profile = None
-        self.run = None                         # facts of the current or last run
-        self.run_log = None                     # path while a run is logged
+        self.session = None                         # facts of the current or last session
+        self.session_log = None                     # path while a session is logged
         self._stop_wanted = threading.Event()
         self._misses_before = 0
         self._unknown = True                    # what the cards were told is not known
@@ -153,7 +153,7 @@ class Service:
             {z.zone: sup.last.get(z.name) for z in sup.zones})
 
     def _check_heartbeat(self):
-        """Safety rule 11: nobody is watching, so stop the run."""
+        """Safety rule 11: nobody is watching, so stop the session."""
         if self.sup.heating and self._beat_age() > self.ui_timeout:
             self._finish("no UI", f"no UI for {self.ui_timeout / 60:g} min")
 
@@ -217,7 +217,7 @@ class Service:
             path = self._new_log_path()
             sup.log = Log(path)
         except OSError as e:
-            raise Refused(f"the run log cannot be written: {e}") from None
+            raise Refused(f"the session log cannot be written: {e}") from None
         user = str(request.get("user") or "")
         sup.event(f"start requested{f' by {user}' if user else ''}: profile "
                   f"{json.dumps(profile.as_dict(), ensure_ascii=False)}")
@@ -230,19 +230,19 @@ class Service:
             sup.log = old_log            # a refused restart goes on in the old log
             raise
         except BaseException:
-            self.run_log = path
+            self.session_log = path
             raise
         old_log.close()
-        self.run_log = path
+        self.session_log = path
         with self._lock:
             self._last_beat = time.monotonic()      # someone is there
         self.profile = profile
         self._misses_before = self._misses()
-        self.run = {"log": path.name, "user": user, "started": _now(),
+        self.session = {"log": path.name, "user": user, "started": _now(),
                     "ready": None, "ended": None, "end_reason": None,
                     "end_text": None, "misses": 0, "changes": []}
         if sup.state is State.FAULT:                # heat-on failed
-            self._run_ended("fault", sup.fault)
+            self._session_ended("fault", sup.fault)
 
     def _cmd_set(self, request):
         """Safety rule 12."""
@@ -261,13 +261,13 @@ class Service:
         old = self.profile
         sup.change({int(k): sv for k, sv in zones.items()}, hz)
         if sup.state is State.FAULT:
-            raise Refused(f"the run was stopped: {sup.fault}")
+            raise Refused(f"the session was stopped: {sup.fault}")
         self.profile = dataclasses.replace(
             old, setpoints=dict(sup.setpoints), belt_hz=sup.belt,
             version=str(request.get("version") or old.version))
         user = str(request.get("user") or "")
         # a new dict: snapshots already given out must not change
-        self.run = self.run | {"changes": self.run["changes"] + [{
+        self.session = self.session | {"changes": self.session["changes"] + [{
             "time": _now(), "user": user, "version": self.profile.version,
             "setpoints": self.profile.as_dict()["setpoints"], "belt_hz": sup.belt}]}
         sup.event("settings now" + (f" (by {user})" if user else "") + ": "
@@ -292,27 +292,27 @@ class Service:
         was_heating = self.sup.heating
         self.sup.stop(text)
         if was_heating:
-            self._run_ended(reason, text)
+            self._session_ended(reason, text)
 
     # ------------------------------------------------------ events and logs
 
-    def _run_ended(self, reason, text):
-        if self.run and not self.run["ended"]:
+    def _session_ended(self, reason, text):
+        if self.session and not self.session["ended"]:
             self._count_misses()
-            self.run |= {"ended": _now(), "end_reason": reason, "end_text": text}
+            self.session |= {"ended": _now(), "end_reason": reason, "end_text": text}
 
     def _misses(self):
         return sum(st["missed"] for st in self.sup.stats.values())
 
     def _count_misses(self):
-        if self.run and not self.run["ended"]:
-            self.run["misses"] = self._misses() - self._misses_before
+        if self.session and not self.session["ended"]:
+            self.session["misses"] = self._misses() - self._misses_before
 
     def _on_state(self, old, new, why):
-        if new is State.READY and self.run and not self.run["ready"]:
-            self.run["ready"] = _now()
+        if new is State.READY and self.session and not self.session["ready"]:
+            self.session["ready"] = _now()
         elif new is State.FAULT:
-            self._run_ended("fault", why)
+            self._session_ended("fault", why)
         self.snapshot = self._snapshot()
         self.publish({"event": "state", "old": old.name, "new": new.name, "why": why,
                       "fault": self.sup.fault})
@@ -326,7 +326,7 @@ class Service:
 
     def _new_log_path(self):
         self.log_dir.mkdir(parents=True, exist_ok=True)
-        base = self.log_dir / f"run-{datetime.now():%Y%m%d-%H%M%S}"
+        base = self.log_dir / f"session-{datetime.now():%Y%m%d-%H%M%S}"
         path, n = base.with_suffix(".csv"), 1
         while path.exists():
             n += 1
@@ -334,9 +334,9 @@ class Service:
         return path
 
     def _end_log(self):
-        if self.run_log:
+        if self.session_log:
             self.sup.log.close()
-            self.sup.log, self.run_log = Log(None), None
+            self.sup.log, self.session_log = Log(None), None
 
     def _snapshot(self):
         """Everything a client can show. A new dict each time, never changed."""
@@ -375,8 +375,8 @@ class Service:
             "belt": {"wanted_hz": sup.belt, "state": v["state"], "command_hz": v["Fcmd"],
                      "output_hz": v["Fout"], "error": v["error"]} if v else None,
             "profile": self.profile.as_dict() if self.profile else None,
-            "run": dict(self.run) if self.run else None,
-            "logging": self.run_log is not None and sup.log.w is not None,
+            "session": dict(self.session) if self.session else None,
+            "logging": self.session_log is not None and sup.log.w is not None,
             "no_heat_off_ack": [z.name for z in sup.pending_off],
             "port_error": sup.bus.port_error,
             "clients": clients,

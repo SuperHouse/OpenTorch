@@ -131,7 +131,7 @@ body{margin:0}
           <span style="display: flex; align-items: center; gap: 6px"><span style="width: 16px; height: 10px; background: rgba(17, 24, 39, 0.08)"></span>Probe pass</span>
           <span style="display: flex; align-items: center; gap: 6px"><span style="width: 18px; height: 3px; background: #111827"></span>Probe T1 (board)</span>
         </div>
-        <svg width="820" height="214" viewBox="0 0 820 214" role="img" aria-label="Zone temperatures over the draft run, with revision changes and probe passes">
+        <svg width="820" height="214" viewBox="0 0 820 214" role="img" aria-label="Zone temperatures over the draft session, with revision changes and probe passes">
           <sc-for list="{{passBands}}" as="b" hint-placeholder-count="3">
             <rect x="{{b.x}}" y="8" width="{{b.w}}" height="180" fill="#111827" fill-opacity="0.07"></rect>
             <text x="{{b.cx}}" y="22" text-anchor="middle" font-size="11" fill="#636f83">{{b.label}}</text>
@@ -176,7 +176,7 @@ class Component extends DCLogic {
   renderVals() {
     const st = this.state || {};
     const BASE = [180, 180, 175, 175, 170, 170, 170, 170, 160, 160, 255, 260];
-    // Revisions applied during this run: [minute, svs]. Rev 1 at heat-on.
+    // Revisions applied during this session: [minute, svs]. Rev 1 at heat-on.
     const REV2 = BASE.slice(); REV2[8] = 165; REV2[9] = 165;
     const REV3 = REV2.slice(); REV3[10] = 250;
     const revs = st.revs || [[0, BASE], [12, REV2], [22, REV3]];
@@ -247,7 +247,7 @@ class Component extends DCLogic {
     const diff = rev > 1 ? lastRev[1].map((v, i) => v !== revs[rev - 2][1][i] ? 'Z' + (i + 1) + ' ' + revs[rev - 2][1][i] + ' → ' + v : null).filter(Boolean) : [];
     const minuteClock = (m) => { const t = 14 * 60 + 40 + Math.round(m); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
 
-    // Probe T1 during each pass: the board follows the target curve (offset per pass), plotted on the run's minute axis.
+    // Probe T1 during each pass: the board follows the target curve (offset per pass), plotted on the session's minute axis.
     const TGT = [[0, 25], [75, 150], [165, 200], [210, 245], [270, 100]];
     const interp = (x) => { if (x <= 0) return TGT[0][1]; for (let k = 1; k < TGT.length; k++) { const a = TGT[k - 1], b = TGT[k]; if (x <= b[0]) return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); } return TGT[TGT.length - 1][1]; };
     const PASSES = [[8, 270, (x) => interp(x - 8)], [17, 270, (x) => interp(x) + 6 * Math.exp(-Math.pow((x - 212) / 28, 2))], [27.5, 150, (x) => interp(x)]];

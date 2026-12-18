@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Compare a measured board profile with the paste's target curve.
 
-  profile_report.py logs/run-<time>.csv [--probe T1] [--from S] [--to S]
+  profile_report.py logs/session-<time>.csv [--probe T1] [--from S] [--to S]
 
-Reads a run log written by ovenctl.py (it logs T1-T4 on every poll), finds
+Reads a session log written by ovenctl.py (it logs T1-T4 on every poll), finds
 each pass of the probe through the oven (the probe rises above 40 °C from
 below and goes on to at least --min-peak), and prints, for each pass, the
 measured profile, the target from the curve, and the difference. Register's
-run page shows the same comparison (ReflowProfile.targets() there).
+session page shows the same comparison (ReflowProfile.targets() there).
 
 Readings with the open-thermocouple flag, or above 400 °C, are skipped.
 Times between samples are interpolated, so crossing times are good to about
@@ -185,7 +185,7 @@ def report(m, target=M8_SAC305, out=print):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("log", help="run log CSV from ovenctl.py")
+    ap.add_argument("log", help="session log CSV from ovenctl.py")
     ap.add_argument("--probe", default="T1", choices=["T1", "T2", "T3", "T4"])
     ap.add_argument("--from", dest="t_from", type=float, help="ignore readings before this elapsed s")
     ap.add_argument("--to", dest="t_to", type=float, help="ignore readings after this elapsed s")

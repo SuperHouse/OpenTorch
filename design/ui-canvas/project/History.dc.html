@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Run history</title>
+<title>Session history</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -23,7 +23,7 @@ body{margin:0}
       <span style="font-size: 13px; opacity: 0.8">R350</span>
     </div>
     <span style="background: #ffffff; color: #374151; padding: 6px 14px; border-radius: 999px; font-size: 14px; font-weight: 700; letter-spacing: 0.06em">IDLE</span>
-    <div style="flex: 1; min-width: 0; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Run history · {{waiting}} waiting for upload</div>
+    <div style="flex: 1; min-width: 0; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Session history · {{waiting}} waiting for upload</div>
     <div style="display: flex; align-items: center; gap: 10px">
       <span style="font-size: 14px; font-weight: 600">Operator Name</span>
       <div style="width: 36px; height: 36px; border-radius: 50%; background: #0e7490; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700">ON</div>
@@ -33,14 +33,14 @@ body{margin:0}
 
   <div style="flex: 1; display: flex; gap: 16px; padding: 16px; box-sizing: border-box; min-height: 0">
 
-    <!-- Left: runs -->
+    <!-- Left: sessions -->
     <section style="width: 500px; flex-shrink: 0; background: #ffffff; border: 1px solid #d8dbe0; border-radius: 8px; padding: 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px">
       <div style="height: 52px; display: flex; align-items: center; gap: 16px">
         <a href="Idle.dc.html" style="height: 52px; box-sizing: border-box; padding: 0 14px; border: 1px solid #b1b7c1; border-radius: 6px; color: #3c4b64; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 6px; text-decoration: none">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg>
           Operator view
         </a>
-        <h1 style="margin: 0; font-size: 20px; font-weight: 700; color: #3c4b64">Run history</h1>
+        <h1 style="margin: 0; font-size: 20px; font-weight: 700; color: #3c4b64">Session history</h1>
       </div>
 
       <div role="group" aria-label="Show" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px">
@@ -49,7 +49,7 @@ body{margin:0}
         </sc-for>
       </div>
 
-      <div role="listbox" aria-label="Runs" style="display: flex; flex-direction: column; gap: 6px; min-height: 0">
+      <div role="listbox" aria-label="Sessions" style="display: flex; flex-direction: column; gap: 6px; min-height: 0">
         <sc-for list="{{rows}}" as="r" hint-placeholder-count="7">
           <button type="button" role="option" aria-selected="{{r.on}}" onClick="{{r.pick}}" style="height: 64px; flex-shrink: 0; box-sizing: border-box; border: {{r.bw}} solid {{r.border}}; border-radius: 8px; background: {{r.bg}}; padding: 0 14px; display: flex; flex-direction: column; justify-content: center; gap: 4px; text-align: left; font-family: inherit; color: #1f2937; cursor: pointer">
             <span style="display: flex; justify-content: space-between; gap: 10px; width: 100%">
@@ -63,7 +63,7 @@ body{margin:0}
           </button>
         </sc-for>
         <sc-if value="{{empty}}" hint-placeholder-val="{{ false }}">
-          <p style="margin: 8px 0 0; font-size: 14px; color: #636f83">No runs match this filter.</p>
+          <p style="margin: 8px 0 0; font-size: 14px; color: #636f83">No sessions match this filter.</p>
         </sc-if>
       </div>
     </section>
@@ -139,7 +139,7 @@ body{margin:0}
           </table>
         </sc-if>
         <sc-if value="{{d.noPasses}}" hint-placeholder-val="{{ false }}">
-          <span style="font-size: 14px; color: #636f83">No probe passes in this run.</span>
+          <span style="font-size: 14px; color: #636f83">No probe passes in this session.</span>
         </sc-if>
       </div>
     </section>
@@ -256,7 +256,7 @@ class Component extends DCLogic {
         title: r.when, profileLong: r.paste + ' · R350 ' + r.set, endLong: r.endKind === 'fault' ? r.fault : e.long, endColor: e.color, endBg: e.bg,
         hasRevs: r.revs.length > 0, hasPasses: r.passes.length > 0, noPasses: r.passes.length === 0,
         passes: r.passes.map(([, title, result, kind]) => ({ title, result, color: kind === 'ok' ? '#1b7a3d' : '#b45309' })),
-        aria: 'Zone temperatures for the run of ' + r.when
+        aria: 'Zone temperatures for the session of ' + r.when
       }
     };
   }

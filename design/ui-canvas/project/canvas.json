@@ -69,7 +69,7 @@
       "y": 1400,
       "w": 1280,
       "h": 800,
-      "title": "Tuning: draft run, SV changes while hot (tap a zone, step, apply)",
+      "title": "Tuning: draft session, SV changes while hot (tap a zone, step, apply)",
       "is_interactive": true
     },
     "History.dc.html": {
@@ -77,7 +77,7 @@
       "y": 1400,
       "w": 1280,
       "h": 800,
-      "title": "Run history (tap a run, use the filters)",
+      "title": "Session history (tap a session, use the filters)",
       "is_interactive": true
     },
     "Off.dc.html": {
@@ -125,7 +125,7 @@
       "y": 1400,
       "w": 1280,
       "h": 800,
-      "title": "Log in during a run: nobody logged in, run stops at 14:36",
+      "title": "Log in during a session: nobody logged in, session stops at 14:36",
       "is_interactive": true
     }
   },
@@ -157,7 +157,7 @@
     "title2": {
       "x": 0,
       "y": 1100,
-      "text": "Profiles, tuning, run history, settings, log in, probe calibration and wall display",
+      "text": "Profiles, tuning, session history, settings, log in, probe calibration and wall display",
       "kind": "title1",
       "maxW": 11440
     },
@@ -167,7 +167,7 @@
       "w": 620,
       "size": "m",
       "fill": "orange",
-      "text": "Assumptions\n• Drawn at the 1280 × 800 CSS reference size. The oven display (1920 × 1200, 16:10) runs Chromium kiosk at scale 1.5. Small controls are at least 52 px. Wall display: 1920 × 1080 TV.\n• Layout and neutral colours from CoreUI (Testomatic look). State colours fill the whole header: OFF dark grey, IDLE light grey, HEATING orange, READY green, COOLING yellow, FAULT red. Buttons never use a state colour: Start is primary purple-blue, Stop and Acknowledge near-black.\n• Zone tiles laid out like the oven (media/zone-positions.svg).\n• Sample values: SVs from profiles/aim-m8-sac305.toml; target profile points invented to fit the AIM M8 window. Sample run in the afternoon so the 24-hour clock is clear. Belt in Hz only (mm/min calibration still open).\n• Main draws the four states and both themes; the other operator artboards reuse it with different settings. Tiles are clickable in every one.\n• Profiles screen: the SnBi58 profile and all R350 settings other than trial 1 are invented sample data.\n• Tuning screen: revisions, passes and PVs are invented sample data; PVs follow a simple first-order model.\n• Run history: all runs, results and upload states are invented sample data."
+      "text": "Assumptions\n• Drawn at the 1280 × 800 CSS reference size. The oven display (1920 × 1200, 16:10) runs Chromium kiosk at scale 1.5. Small controls are at least 52 px. Wall display: 1920 × 1080 TV.\n• Layout and neutral colours from CoreUI (Testomatic look). State colours fill the whole header: OFF dark grey, IDLE light grey, HEATING orange, READY green, COOLING yellow, FAULT red. Buttons never use a state colour: Start is primary purple-blue, Stop and Acknowledge near-black.\n• Zone tiles laid out like the oven (media/zone-positions.svg).\n• Sample values: SVs from profiles/aim-m8-sac305.toml; target profile points invented to fit the AIM M8 window. Sample session in the afternoon so the 24-hour clock is clear. Belt in Hz only (mm/min calibration still open).\n• Main draws the four states and both themes; the other operator artboards reuse it with different settings. Tiles are clickable in every one.\n• Profiles screen: the SnBi58 profile and all R350 settings other than trial 1 are invented sample data.\n• Tuning screen: revisions, passes and PVs are invented sample data; PVs follow a simple first-order model.\n• Session history: all sessions, results and upload states are invented sample data."
     },
     "decisions": {
       "x": 10220,
@@ -175,7 +175,7 @@
       "w": 620,
       "size": "m",
       "fill": "blue",
-      "text": "Decided (2026-12-13)\n• Tap a zone to select it: ring on the tile, its line stands out, its SV dashed on the chart, details in the chart header. Tap again to clear.\n• Chart events: setpoint reached, cool-down began, fault.\n• Probe pass recorded from this screen; the report opens on the Calibration screen.\n• Operator name + avatar as in Register. Dark mode saved per user (moon button).\n• A profile has two parts: the paste profile (target curve from the paste datasheet, the same for any oven) and the oven settings for one oven model (zone SVs, belt speed).\n• Clock in 24-hour time. No idle-shutdown countdown on screen.\n• View-only wall display: no controls, and it does not count as an open UI for the heartbeat.\n• Profile settings: several named sets per paste and oven model; sets with no probe pass may be run.\n• Tuning on the oven: drafts with numbered revisions; SVs and belt can be changed during a draft run; a lowered trip limit takes effect once the PV is below it (safety rule 12).\n• No device answering while not heating (at power-on or after the idle timer) shows OVEN OFF and \"Press Start on the oven. The oven has no power until the green button is pressed.\" in place of the Start button. One message for every case. READY returns when the devices answer.\n• Six oven states, one word each: OFF, IDLE, HEATING (not yet settled), READY (load boards), COOLING, FAULT. READY = every zone within ±5 °C of its SV for 3 min; left at ±15 °C for 1 min. Restart allowed from COOLING. Chime on READY and on a fault, switched in Settings.\n• State colours as above, used only for the state.\n\nOpen\n• Zone detail beyond the chart header: PID values on an engineering page on the LAN?"
+      "text": "Decided (2026-12-13)\n• Tap a zone to select it: ring on the tile, its line stands out, its SV dashed on the chart, details in the chart header. Tap again to clear.\n• Chart events: setpoint reached, cool-down began, fault.\n• Probe pass recorded from this screen; the report opens on the Calibration screen.\n• Operator name + avatar as in Register. Dark mode saved per user (moon button).\n• A profile has two parts: the paste profile (target curve from the paste datasheet, the same for any oven) and the oven settings for one oven model (zone SVs, belt speed).\n• Clock in 24-hour time. No idle-shutdown countdown on screen.\n• View-only wall display: no controls, and it does not count as an open UI for the heartbeat.\n• Profile settings: several named sets per paste and oven model; sets with no probe pass may be run.\n• Tuning on the oven: drafts with numbered revisions; SVs and belt can be changed during a draft session; a lowered trip limit takes effect once the PV is below it (safety rule 12).\n• No device answering while not heating (at power-on or after the idle timer) shows OVEN OFF and \"Press Start on the oven. The oven has no power until the green button is pressed.\" in place of the Start button. One message for every case. READY returns when the devices answer.\n• Six oven states, one word each: OFF, IDLE, HEATING (not yet settled), READY (load boards), COOLING, FAULT. READY = every zone within ±5 °C of its SV for 3 min; left at ±15 °C for 1 min. Restart allowed from COOLING. Chime on READY and on a fault, switched in Settings.\n• State colours as above, used only for the state.\n\nOpen\n• Zone detail beyond the chart header: PID values on an engineering page on the LAN?"
     }
   },
   "designSystems": []

@@ -17,11 +17,11 @@ in [replacement-plan.md](../../replacement-plan.md) ("UI design", "Screens", "Ov
 | `Fault.dc.html`         | FAULT: zone 7 lost                                                              |
 | `Dark.dc.html`          | READY in dark mode                                                              |
 | `Profiles.dc.html`      | Profiles synced from Register                                                   |
-| `Tuning.dc.html`        | Tuning a draft during a run                                                     |
-| `History.dc.html`       | Run history                                                                     |
+| `Tuning.dc.html`        | Tuning a draft during a session                                                 |
+| `History.dc.html`       | Session history                                                                 |
 | `Settings.dc.html`      | Settings                                                                        |
 | `Login.dc.html`         | Log in (`running`: no / yes)                                                    |
-| `LoginRunning.dc.html`  | Log in during a run                                                             |
+| `LoginRunning.dc.html`  | Log in during a session                                                         |
 | `Calibration.dc.html`   | Probe pass against the target profile                                           |
 | `WallDisplay.dc.html`   | View-only wall display, 1920 × 1080                                             |
 | `canvas.json`           | Artboard positions, titles and the notes                                        |

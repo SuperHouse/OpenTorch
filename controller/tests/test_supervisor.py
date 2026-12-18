@@ -107,7 +107,7 @@ class TestStop(unittest.TestCase):
         self.assertIs(sup.state, State.IDLE)
         self.assert_all_off(oven)
         offs = [a for a, v in commands(oven) if v == pr.CMD_HEAT_OFF]
-        self.assertEqual(offs[-12:][:2], [51, 53])           # zone 1 first, then the run
+        self.assertEqual(offs[-12:][:2], [51, 53])           # zone 1 first, then the session
         for _ in range(30):                                  # cools well below SV
             sup.step()
         self.assertLess(oven.cards[53][pr.PV], 30)
@@ -160,7 +160,7 @@ class TestStop(unittest.TestCase):
 
     def test_overtemp_ignores_neighbours_not_heating(self):
         sup, oven = make(limits=Limits(overtemp_margin=10))
-        sup.start({9: 60})                                   # Z11/Z12 not in the run
+        sup.start({9: 60})                                   # Z11/Z12 not in the session
         oven.cards[59][pr.PV] = 70
         sup.step()
         self.assertIs(sup.state, State.FAULT)
@@ -375,7 +375,7 @@ class TestConveyor(unittest.TestCase):
 
 
 class TestChange(unittest.TestCase):
-    """Safety rule 12: new settings during a run."""
+    """Safety rule 12: new settings during a session."""
 
     SVS = dict(zip(range(1, 13), [180, 180, 175, 175, 170, 170, 170, 170,
                                   160, 160, 255, 260]))
@@ -459,11 +459,11 @@ class TestChange(unittest.TestCase):
         sup.change({2: 120})
         self.assertIs(self.pv(sup, oven, 2, 220), State.FAULT)
 
-    def test_neighbours_and_zones_not_in_the_run_are_held_too(self):
+    def test_neighbours_and_zones_not_in_the_session_are_held_too(self):
         sup, oven = self.run_at_sv({11: 255, 12: 260, 9: 160})
         oven.cool_step = 0
         self.pv(sup, oven, 9, 230)                           # heated by Z11/Z12
-        self.pv(sup, oven, 10, 230)                          # not in the run
+        self.pv(sup, oven, 10, 230)                          # not in the session
         sup.change({11: 190, 12: 190})
         sup.step()
         self.assertTrue(sup.heating, sup.fault)
@@ -486,7 +486,7 @@ class TestChange(unittest.TestCase):
         sup.step()
         self.assertEqual(sup.trip_limit(2), (220, 140))
 
-    def test_held_limits_do_not_reach_the_next_run(self):
+    def test_held_limits_do_not_reach_the_next_session(self):
         sup, oven = self.run_at_sv({2: 200, 3: 100})
         sup.change({2: 120})
         sup.stop()
@@ -509,7 +509,7 @@ class TestChange(unittest.TestCase):
         self.assertEqual(sup.setpoints, {2: 90, 3: 80})
         self.assertIs(sup.state, State.READY)
 
-    def test_no_belt_run_keeps_its_limit(self):
+    def test_no_belt_session_keeps_its_limit(self):
         sup, oven = self.run_at_sv({2: 90}, belt_hz=None)
         for svs, hz in [({2: 101}, None), ({2: 95}, 5)]:
             with self.assertRaises(Refused):
@@ -785,7 +785,7 @@ class TestStates(unittest.TestCase):
         sup.reset()
         self.assertIsNot(sup.state, State.FAULT)
 
-    def test_old_misses_do_not_count_in_a_new_run(self):
+    def test_old_misses_do_not_count_in_a_new_session(self):
         sup, oven = self.make()
         for _ in range(Limits().comms_fail_polls):
             oven.drop[55] = 2
