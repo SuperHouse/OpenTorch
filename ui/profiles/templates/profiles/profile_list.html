@@ -61,7 +61,7 @@
                                         <polyline points="{{ spark.points }}" class="spark-curve" />
                                     </svg>
                                     <div class="flex-grow-1 min-w-0">
-                                        <div class="fw-semibold text-truncate">{{ v.profile.name }}</div>
+                                        <div class="fw-semibold text-truncate">{{ v.profile.name }}{% if v == chosen %} <span class="badge text-bg-secondary ms-1">In use</span>{% endif %}</div>
                                         <div class="small profile-row-sub text-truncate">{{ v.name }} v{{ v.version }} · {{ v.belt_hz }} Hz</div>
                                     </div>
                                 </a>
@@ -146,6 +146,19 @@
                         {% endif %}
                         {% if selected.notes %}
                             <p class="small text-body-secondary mt-3 mb-0">{{ selected.notes|linebreaksbr }}</p>
+                        {% endif %}
+                    </div>
+                    <div class="card-footer d-flex justify-content-end align-items-center gap-3">
+                        {% if selected == chosen %}
+                            <span class="badge text-bg-secondary fs-6">In use</span>
+                        {% elif heating %}
+                            <span class="small text-body-secondary">Not while heating</span>
+                        {% endif %}
+                        {% if selected != chosen %}
+                            <form method="post" action="{% url 'profiles:use' selected.pk %}">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-primary btn-touch" {% if heating %}disabled{% endif %}>Use this profile</button>
+                            </form>
                         {% endif %}
                     </div>
                 </div>

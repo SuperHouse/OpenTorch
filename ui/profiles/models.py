@@ -70,6 +70,9 @@ class PasteProfile(models.Model):
     def labelled_points(self):
         return [dict(p, label=PHASE_LABELS[p['phase']], n=i) for i, p in enumerate(self.points)]
 
+    def sparkline_card(self):
+        return self.sparkline(width=340, height=64, pad=4)
+
     def sparkline_small(self):
         return self.sparkline(width=72, height=32)
 
@@ -159,3 +162,31 @@ class SyncState(models.Model):
 
     def warnings(self):
         return [line for line in self.last_warnings.splitlines() if line]
+
+
+class ChosenProfile(models.Model):
+    """The settings version that "Start heating" runs: one for the oven, the same on the kiosk
+    and on every browser on the LAN. One row. Chosen with "Use this profile"."""
+
+    version = models.ForeignKey(SettingsVersion, on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name='+')
+    chosen_by = models.CharField(max_length=254, blank=True)
+    chosen_dt = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'Chosen profile'
+        verbose_name_plural = 'Chosen profile'
+
+    def __str__(self):
+        return str(self.version) if self.version else 'None'
+
+    @classmethod
+    def get_solo(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+    @classmethod
+    def current(cls):
+        """The chosen version, or None. A version that Register no longer lists is not offered."""
+        version = cls.get_solo().version
+        return version if version and version.listed else None

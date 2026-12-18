@@ -2,16 +2,16 @@
 
 The browser UI of the OpenTorch reflow oven controller: a Django project, built like
 testomatic-ui, and a satellite of SuperHouse Register. Operators log in with their Register
-accounts. Later steps add the operator view, the paste profiles synced from Register, and the
-session history with uploads to Register.
+accounts. It has the operator view, and the paste profiles synced from Register. Later steps
+add the session history with uploads to Register, and tuning.
 
 The UI does not touch the serial port. The supervisor (`opentorchd`, in `../controller/`) owns
-the port, and the UI will talk to it only through `controller/oven/client.py`. The design is
+the port, and the UI talks to it only through `controller/oven/client.py`. The design is
 in `../replacement-plan.md` ("UI design", "Screens" and "Register integration").
 
 ## Status (2026-12-18)
 
-Phase 4, steps 1 and 2: the skeleton, and the profile sync from Register.
+Phase 4, steps 1 to 3: the skeleton, the profile sync from Register, and the operator view.
 
 - The Testomatic layout: sidebar, top bar with the operator's name and avatar, footer with the
   version, and the login page.
@@ -19,8 +19,8 @@ Phase 4, steps 1 and 2: the skeleton, and the profile sync from Register.
   `register-satellite`.
 - The settings page: profile sync interval, belt speed calibration, time zone and the two
   chimes. The Register URL and API key are shown read only.
-- A placeholder for the operator view.
 - The Profiles page and the sync from Register (see "Profiles" below).
+- The operator view at `/` (see "Operator view" below).
 - All front-end files are kept in `static/vendor/` (no CDN). See its README.
 
 ## Set-up on a development Mac
@@ -34,13 +34,16 @@ xattr -w com.dropbox.ignored 1 .venv
 cp .env.template .env          # then set SECRET_KEY, and the Register URL and key
 .venv/bin/python manage.py migrate
 .venv/bin/python manage.py createsuperuser   # a local admin account that works without Register
-.venv/bin/python manage.py runserver         # http://127.0.0.1:8002/
+.venv/bin/python manage.py runserver         # http://127.0.0.1:8002/ (Daphne, see below)
 ```
 
 - **The venv is per machine.** The `xattr` line keeps it out of Dropbox, as for
   `controller/.venv`. Do it before Dropbox uploads the venv. Never copy a venv between the Macs.
 - The dev server uses port 8002, so that Register (8000) and testomatic-ui (8001) can run at
   the same time.
+- **`runserver` is Daphne's (ASGI), not Django's.** The live readings come as Server-Sent
+  Events from an async view. Under WSGI Django collects such a stream into one list, so the
+  page would never get an event. On the Pi the UI also runs under Daphne (Phase 5).
 - To work on `register-satellite` at the same time, install it from its folder in place of
   the git tag:
   `.venv/bin/pip install -e "$HOME/Dropbox/src/Testomatic-projects/register-satellite[django]"`
@@ -76,6 +79,49 @@ oven runs from this copy, so it works when Register cannot be reached.
   lists it. The supervisor checks the SVs again against its own limits before it heats.
 - The belt speed shows in mm/min too when the belt calibration is set in Settings.
 
+## Operator view
+
+The page at `/`, after login. It is the screen at the oven (1280 x 800 CSS px), and it also
+works in a browser on the LAN. Below 1200 px the columns stack, and on a phone the zone tiles
+scroll sideways. The design is under "Screens" in `../replacement-plan.md`.
+
+- **Top bar:** the oven state fills the bar in its colour (OFF, IDLE, HEATING, READY, COOLING,
+  FAULT; NO SERVICE when opentorchd does not answer). Then a message, the Register status, the
+  number of open UIs, the operator and the clock (time zone from Settings).
+- **Action button:** Start heating, Stop heating, or Acknowledge after a fault. Stop is never
+  disabled. Start needs a chosen profile.
+- **Profile card:** the chosen profile with its target curve, and the oven settings. Choose
+  the profile on the Profiles page ("Use this profile"). The choice is for the oven, not for
+  each operator: the next Start on any page uses it. While a session runs, the card shows the
+  profile of the session.
+- **Zone tiles** in the layout of the oven (top row, belt, bottom row), with PV, SV and the
+  heater output. Tap a tile to show its SV line on the chart.
+- **Chart:** the zones and the probes T1 to T4 for the last 30 minutes. When the page opens,
+  the history comes from the session log (`/oven/history/`).
+- **Safety rule 11:** the page sends a heartbeat every 15 s. Only a logged-in page counts.
+  With no heartbeat for 5 minutes, opentorchd stops the session. "Log out" during a session
+  asks first, and the login page tells when the session will stop.
+- **While heating,** the chosen profile and the settings cannot be changed.
+
+Settings in `.env`:
+
+- `OPENTORCH_SOCKET`: the socket of opentorchd. Empty: the same default as `ovenctl.py`
+  (`/run/opentorch/supervisor.sock` on the Pi, `~/.opentorch/supervisor.sock` on the Macs).
+- `OPENTORCH_LOG_DIR`: the session logs, for the chart history. Empty: `../controller/logs`.
+
+**Run it with the simulator** (no oven needed). In one terminal, from `controller/`:
+
+```sh
+.venv/bin/python opentorchd.py --fake
+```
+
+In a second terminal, start the UI (`manage.py runserver`) and open http://127.0.0.1:8002/.
+The fake oven heats at about 0.5 °C/s, so a session gets to its SVs in a few minutes.
+
+**Browser connection limit:** each open page keeps one connection for its events. Over plain
+HTTP a browser opens at most 6 connections to one server, so the seventh page from the same
+browser does not load until one is closed. This does not affect the kiosk (one page).
+
 ## Tests
 
 ```sh
@@ -83,3 +129,8 @@ oven runs from this copy, so it works when Register cannot be reached.
 ```
 
 The tests need `SECRET_KEY`, from `.env` or the environment.
+
+- The tests never use a real opentorchd: the test runner sets `OPENTORCH_SOCKET` and
+  `OPENTORCH_LOG_DIR` to a new folder in `/tmp`.
+- The operator view tests start opentorchd with the fake oven in the test process. They need
+  pyserial: `.venv/bin/pip install -r requirements-dev.txt`. Without it they are skipped.

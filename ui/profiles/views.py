@@ -2,13 +2,16 @@ import zoneinfo
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from core.models import DeviceSettings
 
-from .models import OvenInfo, SettingsVersion, SyncState
+from operator_view import supervisor
+
+from .models import ChosenProfile, OvenInfo, SettingsVersion, SyncState
 from .sync import SyncError, sync_profiles
 
 
@@ -32,6 +35,8 @@ def profile_list(request):
         'oven': oven,
         'sync_state': SyncState.get_solo(),
         'device_tz': _device_tz(device_settings),
+        'chosen': ChosenProfile.current(),
+        'heating': supervisor.is_heating(),
     }
     if selected:
         profile = selected.profile
@@ -64,6 +69,24 @@ def profile_sync(request):
     url = reverse('profiles:list')
     selected = request.POST.get('v', '')
     return redirect(f'{url}?v={selected}' if selected.isdigit() else url)
+
+
+@login_required
+@require_POST
+def profile_use(request, pk):
+    """"Use this profile": the version that Start heating runs. Not while heating: the session
+    keeps the settings it started with."""
+    version = get_object_or_404(SettingsVersion, pk=pk, listed=True)
+    if supervisor.is_heating():
+        messages.error(request, 'Not while heating. Stop the session first, or wait until it ends.')
+        return redirect(f"{reverse('profiles:list')}?v={pk}")
+    chosen = ChosenProfile.get_solo()
+    chosen.version = version
+    chosen.chosen_by = request.user.email or request.user.get_username()
+    chosen.chosen_dt = timezone.now()
+    chosen.save()
+    messages.success(request, f'{version.profile.name}, {version.name} v{version.version} is the profile for the next session.')
+    return redirect('home')
 
 
 def _device_tz(device_settings):

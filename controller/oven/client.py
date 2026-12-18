@@ -2,10 +2,13 @@
 only, and nothing from the bus or supervisor code. The protocol is described
 in server.py."""
 
+import asyncio
 import json
 import os
 import socket
 from pathlib import Path
+
+MAX_EVENT = 1 << 20     # bytes in one line from opentorchd; a status is a few kB
 
 
 def default_socket():
@@ -82,3 +85,38 @@ class Client:
     def events(self):
         while True:
             yield self._read()
+
+
+async def subscribe(path=None):
+    """Async generator for the UI's live relay (Server-Sent Events): first
+    {"event": "status", "status": ...} with the status now, then every event
+    as opentorchd sends it. Raises ServiceLost if opentorchd does not run or
+    goes away. Closing the generator closes the connection."""
+    path = path or default_socket()
+    try:
+        reader, writer = await asyncio.open_unix_connection(str(path), limit=MAX_EVENT)
+    except OSError as e:
+        raise ServiceLost(f"opentorchd does not answer on {path} ({e})") from None
+    try:
+        writer.write(json.dumps({"cmd": "subscribe"}).encode() + b"\n")
+        await writer.drain()
+        while True:
+            try:
+                line = await reader.readline()
+            except (OSError, ValueError) as e:      # ValueError: a line over the limit
+                raise ServiceLost(f"opentorchd: {e}") from None
+            if not line.endswith(b"\n"):
+                raise ServiceLost("opentorchd closed the connection")
+            msg = json.loads(line)
+            if "ok" in msg:
+                if not msg["ok"]:
+                    raise ServiceError(msg["error"])
+                yield {"event": "status", "status": msg["status"]}
+            else:
+                yield msg
+    finally:
+        writer.close()
+        try:
+            await writer.wait_closed()
+        except OSError:
+            pass

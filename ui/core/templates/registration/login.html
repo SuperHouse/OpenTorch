@@ -9,6 +9,12 @@
 {% endblock h1 %}
 
 {% block content %}
+    {% if session_stops_at %}
+        <div class="alert alert-warning" role="status" style="max-width: 560px;">
+            <strong>The oven is heating ({{ oven_state }}) and nobody is logged in.</strong>
+            The session stops at {{ session_stops_at|time:"H:i" }} unless someone logs in.
+        </div>
+    {% endif %}
     <div class="card" style="max-width: 400px;">
         <div class="card-body">
             {% if form.errors %}

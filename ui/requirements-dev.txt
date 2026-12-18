@@ -1,0 +1,4 @@
+-r requirements.txt
+# The operator view tests run the supervisor service with the simulated oven (controller/).
+# The UI itself never imports the bus code.
+pyserial>=3.5

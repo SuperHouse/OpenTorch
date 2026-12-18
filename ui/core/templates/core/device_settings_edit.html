@@ -47,7 +47,10 @@
                     </div>
                 </div>
 
-                <button type="submit" class="btn btn-primary">Save changes</button>
+                {% if heating %}
+                    <div class="alert alert-warning">The oven is heating. Settings can be changed when the session has ended.</div>
+                {% endif %}
+                <button type="submit" class="btn btn-primary btn-touch" {% if heating %}disabled{% endif %}>Save changes</button>
             </form>
         </div>
 

@@ -1,0 +1,770 @@
+/* The operator view (operator_view/operator.html): full screen, laid out for a 1280 x 800 CSS
+   viewport (replacement-plan.md, "Screens"). State colours are used only for the state: the
+   top bar and its pill. Buttons never use them. Touch targets are at least 52 px. */
+
+.op {
+    --op-bg: #ebedef;
+    --op-card: #ffffff;
+    --op-border: #d8dbe0;
+    --op-text: #1f2937;
+    --op-heading: #3c4b64;
+    --op-muted: #636f83;
+    --op-track: #ebedef;
+    --op-sel: #321fdb;
+    --op-heat: #9a3412;
+    --op-red: #b91c1c;
+    --op-btn-border: #b1b7c1;
+    --op-bar-bg: #374151;
+    --op-bar-fg: #ffffff;
+    --op-pill-fg: #374151;
+    --op-bar-line: rgba(255, 255, 255, 0.45);
+
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--op-bg);
+    color: var(--op-text);
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+}
+
+/* State colours (decided 2026-12-15). Text follows the fill for contrast. */
+.op[data-state="OFF"], .op[data-state="CONNECTING"] { --op-bar-bg: #374151; --op-bar-fg: #ffffff; --op-pill-fg: #374151; }
+.op[data-state="LOST"]    { --op-bar-bg: #111827; --op-bar-fg: #ffffff; --op-pill-fg: #111827; }
+.op[data-state="IDLE"]    { --op-bar-bg: #D1D5DB; --op-bar-fg: #111827; --op-pill-fg: #374151; --op-bar-line: rgba(17, 24, 39, 0.35); }
+.op[data-state="HEATING"] { --op-bar-bg: #F97316; --op-bar-fg: #111827; --op-pill-fg: #C2410C; --op-bar-line: rgba(17, 24, 39, 0.35); }
+.op[data-state="READY"]   { --op-bar-bg: #15803D; --op-bar-fg: #ffffff; --op-pill-fg: #15803D; }
+.op[data-state="COOLING"] { --op-bar-bg: #FACC15; --op-bar-fg: #111827; --op-pill-fg: #854D0E; --op-bar-line: rgba(17, 24, 39, 0.35); }
+.op[data-state="FAULT"]   { --op-bar-bg: #DC2626; --op-bar-fg: #ffffff; --op-pill-fg: #DC2626; }
+
+/* ---- Top bar ---- */
+.op-bar {
+    height: 64px;
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 0 20px 0 6px;
+    background: var(--op-bar-bg);
+    color: var(--op-bar-fg);
+}
+
+.op-bar-btn {
+    width: 52px;
+    height: 52px;
+    flex: none;
+    border: 1px solid var(--op-bar-line);
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font-size: 26px;
+    line-height: 1;
+}
+
+.op-bar-btn[aria-expanded="true"] {
+    background: rgba(127, 127, 127, 0.2);
+}
+
+.op-brand {
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.op-pill {
+    background: #ffffff;
+    color: var(--op-pill-fg);
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+}
+
+.op-msg {
+    flex: 1;
+    min-width: 0;
+    font-size: 15px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.op[data-state="FAULT"] .op-msg,
+.op[data-state="OFF"] .op-msg,
+.op[data-state="LOST"] .op-msg {
+    font-weight: 600;
+}
+
+.op-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    white-space: nowrap;
+}
+
+.op-user {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.op-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    object-fit: cover;
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.op-clock {
+    font-size: 16px;
+    font-weight: 600;
+}
+
+/* ---- Menu ---- */
+.op-scrim {
+    position: fixed;
+    inset: 64px 0 0 0;
+    background: rgba(15, 23, 42, 0.25);
+    z-index: 5;
+}
+
+.op-menu {
+    position: fixed;
+    top: 68px;
+    left: 6px;
+    width: 320px;
+    z-index: 6;
+    background: var(--op-card);
+    border: 1px solid var(--op-border);
+    border-radius: 10px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.op-menu[hidden], .op-scrim[hidden] {
+    display: none;
+}
+
+.op-menu-item {
+    height: 56px;
+    width: 100%;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--op-heading);
+    text-decoration: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 16px;
+    font-weight: 500;
+}
+
+.op-menu-item:hover {
+    background: var(--op-track);
+    color: var(--op-heading);
+}
+
+.op-menu-item.current {
+    background: var(--op-track);
+    font-weight: 700;
+}
+
+.op-menu-item small {
+    font-size: 12px;
+    color: var(--op-muted);
+    display: none;
+}
+
+.op-menu-item.disabled {
+    color: var(--op-muted);
+    pointer-events: none;
+}
+
+.op-menu-item.disabled small,
+#op-logout small {
+    display: inline;
+}
+
+.op-menu-rule {
+    height: 1px;
+    background: var(--op-border);
+    margin: 6px 4px;
+}
+
+/* ---- Dialog ---- */
+.op-dialog-scrim {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.op-dialog-scrim[hidden] {
+    display: none;
+}
+
+.op-dialog {
+    width: 560px;
+    max-width: calc(100vw - 32px);
+    background: var(--op-card);
+    border-radius: 12px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    padding: 24px;
+}
+
+.op-dialog h2 {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--op-heading);
+}
+
+.op-dialog p {
+    font-size: 16px;
+    line-height: 1.45;
+}
+
+.op-dialog-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 8px;
+}
+
+/* ---- Buttons (never in a state colour) ---- */
+.op-btn {
+    min-height: 52px;
+    padding: 0 20px;
+    border-radius: 8px;
+    font-size: 15px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+}
+
+.op-btn-outline {
+    border: 1px solid var(--op-btn-border);
+    background: var(--op-card);
+    color: var(--op-heading);
+}
+
+.op-btn-dark {
+    border: 0;
+    background: #1f2937;
+    color: #ffffff;
+}
+
+/* ---- Main area: fixed control column, the rest fluid ---- */
+.op-main {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 380px minmax(0, 1fr);
+    gap: 16px;
+    padding: 16px;
+}
+
+.op-left, .op-right {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+}
+
+.op-right {
+    gap: 16px;
+}
+
+.op-card {
+    background: var(--op-card);
+    border: 1px solid var(--op-border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.op-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.op-label {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--op-muted);
+}
+
+.op-small {
+    font-size: 12px;
+    color: var(--op-muted);
+}
+
+.op-strong {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+/* The big action button: Start heating (primary), Stop heating and Acknowledge (near black) */
+.op-action {
+    height: 96px;
+    flex: none;
+    border: 0;
+    border-radius: 10px;
+    background: #321fdb;
+    color: #ffffff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 8px 20px;
+    text-align: center;
+}
+
+.op-action[hidden] {
+    display: none;
+}
+
+.op-action.dark {
+    background: #1f2937;
+}
+
+.op-action:disabled {
+    opacity: 0.55;
+}
+
+.op-action-title {
+    font-size: 24px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.op-action-sub {
+    font-size: 14px;
+    line-height: 1.3;
+}
+
+.op-off {
+    min-height: 96px;     /* grows for a long error text */
+    flex: none;
+    border: 2px solid var(--op-btn-border);
+    border-radius: 10px;
+    background: var(--op-card);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 8px 18px;
+}
+
+.op-off[hidden], .op-error[hidden] {
+    display: none;
+}
+
+.op-off > span:last-child {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.op-off-lamp {
+    width: 34px;
+    height: 34px;
+    flex: none;
+    border-radius: 50%;
+    background: #22c55e;
+    box-shadow: 0 0 0 5px rgba(34, 197, 94, 0.25);
+}
+
+.op[data-state="LOST"] .op-off-lamp {
+    background: #9ca3af;
+    box-shadow: none;
+}
+
+.op-off-title {
+    font-size: 21px;
+    font-weight: 700;
+    color: var(--op-heading);
+}
+
+.op-off-sub {
+    font-size: 14px;
+    overflow-wrap: anywhere;     /* a socket path has no spaces */
+    line-height: 1.3;
+    color: var(--op-muted);
+}
+
+.op-error {
+    border: 2px solid var(--op-red);
+    border-radius: 8px;
+    background: #fef2f2;
+    color: var(--op-red);
+    padding: 8px 12px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.op-profile-name {
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.op-mini {
+    display: block;
+    margin: 6px 0 2px;
+    max-width: 100%;
+}
+
+.op-mini-curve {
+    fill: none;
+    stroke: #C2410C;
+    stroke-width: 2.5;
+    stroke-linejoin: round;
+}
+
+.op-mini-liquidus {
+    stroke: var(--op-muted);
+    stroke-width: 1;
+    stroke-dasharray: 2 3;
+}
+
+.op-profile-settings {
+    margin-top: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--op-border);
+}
+
+.op-change {
+    margin-top: 8px;
+}
+
+.op-change[hidden] {
+    display: none;
+}
+
+.op-probes {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.op-probes > div {
+    display: flex;
+    flex-direction: column;
+}
+
+.op-probe {
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.op-probe.open {
+    color: var(--op-muted);
+    font-weight: 500;
+}
+
+.op-rows {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 12px;
+    margin: 0;
+    font-size: 14px;
+}
+
+.op-rows dt {
+    font-weight: 400;
+    color: var(--op-muted);
+}
+
+.op-rows dd {
+    margin: 0;
+    font-weight: 600;
+    text-align: right;
+}
+
+.op-rows dd.warn {
+    color: var(--op-red);
+}
+
+/* ---- Zone tiles in the oven layout ---- */
+.op-zones {
+    gap: 8px;
+}
+
+.op-zone-row {
+    display: grid;
+    grid-template-columns: repeat(var(--op-columns), minmax(0, 1fr));
+    gap: 8px;
+}
+
+.op-tile {
+    height: 112px;
+    border: 1px solid var(--op-border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    background: var(--op-card);
+    color: var(--op-text);
+    text-align: left;
+    min-width: 0;
+    container-type: inline-size;    /* the footer shrinks with the tile, see below */
+}
+
+.op-tile[aria-pressed="true"] {
+    border-color: var(--op-sel);
+    box-shadow: 0 0 0 3px var(--op-sel);
+}
+
+.op-tile.lost {
+    border: 2px solid var(--op-red);
+}
+
+.op-tile-head, .op-tile-foot {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.op-tile-name {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--op-heading);
+}
+
+.op-tile-pv {
+    font-size: 34px;
+    font-weight: 600;
+    line-height: 1;
+}
+
+.op-tile-unit {
+    font-size: 16px;
+    font-weight: 500;
+}
+
+.op-tile.nodata .op-tile-pv {
+    color: var(--op-muted);
+}
+
+.op-tile.lost .op-tile-pv,
+.op-tile.lost .op-tile-badge {
+    color: var(--op-red);
+}
+
+.op-tile-foot {
+    font-size: 13px;
+    color: var(--op-muted);
+}
+
+.op-tile-badge {
+    font-weight: 700;
+}
+
+/* Narrow tiles (a phone, or a window just wider than 1200 px): "SV 255 100%" must
+   still fit on one line. */
+@container (max-width: 100px) {
+    .op-tile-foot {
+        font-size: 12px;
+        gap: 4px;
+    }
+    .op-tile-pv {
+        font-size: 30px;
+    }
+}
+
+.op-tile.heating .op-tile-badge {
+    color: var(--op-heat);
+}
+
+.op-tile-track {
+    width: 100%;
+    height: 6px;
+    background: var(--op-track);
+    border-radius: 3px;
+    overflow: hidden;
+    display: block;
+}
+
+.op-tile-bar {
+    display: block;
+    height: 6px;
+    width: 0;
+    background: #EA580C;
+}
+
+.op-beltline {
+    height: 32px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 13px;
+    color: var(--op-muted);
+}
+
+.op-beltline .op-strong {
+    color: var(--op-heading);
+    font-size: 14px;
+}
+
+.op-beltline-rule {
+    flex: 1;
+    height: 2px;
+    background: #c4c9d0;
+}
+
+/* ---- Chart ---- */
+.op-chart-card {
+    flex: 1;
+    min-height: 0;
+    gap: 8px;
+}
+
+.op-chart-head {
+    min-height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.op-chart-key {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    font-size: 13px;
+    color: var(--op-muted);
+}
+
+.op-chart-key[hidden] {
+    display: none;
+}
+
+.op-chart-key span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.op-chart-key i {
+    display: inline-block;
+    width: 14px;
+    height: 3px;
+}
+
+.op-chart-key .op-key-probe {
+    height: 4px;
+    background: #111827;
+}
+
+.op-chart-key b {
+    color: var(--op-text);
+}
+
+.op-chart {
+    position: relative;
+    flex: 1;
+    min-height: 200px;
+}
+
+.op-chart-empty {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    color: var(--op-muted);
+    text-align: center;
+    padding: 0 24px;
+}
+
+.op-chart-empty[hidden] {
+    display: none;
+}
+
+/* Below 1200 CSS px (a tablet, a narrow window on the LAN) the columns stack, with the
+   action button first, and the page scrolls. Side by side, the zone tiles get too narrow
+   below this width. The touchscreen is 1280 x 800 CSS px. */
+@media (max-width: 1199px) {
+    .op {
+        position: static;
+        width: 100%;
+        min-width: 0;
+        min-height: 100vh;
+        overflow: visible;
+    }
+
+    .op-left, .op-right, .op-card {
+        min-width: 0;
+    }
+
+    .op-main {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .op-chart {
+        height: 300px;
+        flex: none;
+    }
+
+    .op-meta span, .op-user-name, .op-brand {
+        display: none;
+    }
+}
+
+/* A phone: the oven layout needs about 600 px, so the zone card scrolls sideways and the
+   tiles keep a readable size. */
+@media (max-width: 640px) {
+    .op-zones {
+        overflow-x: auto;
+    }
+
+    .op-zone-row, .op-beltline {
+        min-width: 600px;
+    }
+
+    .op-action-sub {
+        white-space: normal;
+    }
+
+    .op-meta {
+        display: none;      /* room for the state message */
+    }
+}
+

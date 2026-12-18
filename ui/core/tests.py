@@ -58,9 +58,9 @@ class LayoutTest(TestCase):
         self.user = make_staff()
         self.client.force_login(self.user)
 
-    def test_home_renders_with_sidebar_and_operator(self):
-        response = self.client.get(reverse('home'))
-        self.assertContains(response, 'Operator View')
+    def test_settings_renders_with_sidebar_and_operator(self):
+        response = self.client.get(reverse('device_settings_edit'))
+        self.assertContains(response, 'Dashboard')
         self.assertContains(response, 'OpenTorch')
         # A local account without an OperatorProfile shows its Django name.
         self.assertContains(response, 'operator@example.com')

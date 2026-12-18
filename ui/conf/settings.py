@@ -9,6 +9,7 @@ https://docs.djangoproject.com/en/5.2/topics/settings/
 """
 
 import os
+import sys
 
 from pathlib import Path
 
@@ -31,6 +32,16 @@ ALLOWED_HOSTS = [h.strip() for h in os.environ.get('ALLOWED_HOSTS', '').split(',
 REGISTER_API_URL = os.environ.get('REGISTER_API_URL', '')
 REGISTER_API_KEY = os.environ.get('REGISTER_API_KEY', '')
 
+# The supervisor (opentorchd). The UI talks to it only through controller/oven/client.py, which
+# uses only the standard library. OPENTORCH_SOCKET empty: the client's default
+# (/run/opentorch/supervisor.sock on the Pi, ~/.opentorch/supervisor.sock on a Mac).
+CONTROLLER_DIR = BASE_DIR.parent / 'controller'
+if str(CONTROLLER_DIR) not in sys.path:
+    sys.path.insert(0, str(CONTROLLER_DIR))
+OPENTORCH_SOCKET = os.environ.get('OPENTORCH_SOCKET', '')
+# Where opentorchd writes the session logs, for the chart history (its default: controller/logs).
+OPENTORCH_LOG_DIR = Path(os.environ.get('OPENTORCH_LOG_DIR', '') or CONTROLLER_DIR / 'logs')
+
 # Application definition
 
 INSTALLED_APPS = [
@@ -42,6 +53,7 @@ INSTALLED_APPS = [
     'register_satellite',
     'core',
     'profiles',
+    'operator_view',
     'django.contrib.staticfiles',
 ]
 
@@ -152,3 +164,6 @@ STATICFILES_DIRS = [
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# Keeps the tests away from a real opentorchd (see core/test_runner.py).
+TEST_RUNNER = 'core.test_runner.SafeRunner'

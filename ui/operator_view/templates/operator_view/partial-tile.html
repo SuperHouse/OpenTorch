@@ -1,0 +1,8 @@
+<button type="button" class="op-tile" data-zone="{{ t.name }}" data-label="{{ t.label }}" data-color="{{ t.color }}"
+        aria-pressed="false" aria-label="Zone {{ t.zone }}, {{ t.label }}"
+        style="grid-column: {{ t.column }} / span {{ t.span }};">
+    <span class="op-tile-head"><span class="op-tile-name">{{ t.name }}</span><span class="op-small">{{ t.label }}</span></span>
+    <span class="op-tile-pv"><span data-pv>–</span><span class="op-tile-unit" data-unit></span></span>
+    <span class="op-tile-foot"><span data-sv></span><span class="op-tile-badge" data-badge></span></span>
+    <span class="op-tile-track"><span class="op-tile-bar" data-bar></span></span>
+</button>

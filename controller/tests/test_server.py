@@ -10,7 +10,9 @@ from pathlib import Path
 import opentorchd
 from oven import protocol as pr
 from oven.bus import Bus, PortLost
-from oven.client import Client, ServiceError, ServiceLost
+import asyncio
+
+from oven.client import Client, ServiceError, ServiceLost, subscribe
 from oven.sessionlog import Log
 from oven.server import Service, SocketServer
 from oven.supervisor import Limits, State, Supervisor
@@ -72,6 +74,30 @@ class ServiceCase(unittest.TestCase):
 
 
 class TestService(ServiceCase):
+    def test_async_subscribe(self):
+        self.start_service()
+
+        async def first_events():
+            got = []
+            events = subscribe(self.path)
+            async for msg in events:
+                got.append(msg)
+                if len(got) == 3:
+                    break
+            await events.aclose()
+            return got
+        got = asyncio.run(first_events())
+        self.assertEqual(got[0]["event"], "status")
+        self.assertEqual(got[0]["status"]["state"], "IDLE")
+        self.assertEqual({m["event"] for m in got[1:]}, {"poll"})
+
+    def test_async_subscribe_without_service(self):
+        async def connect():
+            async for _ in subscribe("/tmp/no-such-opentorch.sock"):
+                pass
+        with self.assertRaises(ServiceLost):
+            asyncio.run(connect())
+
     def test_session_stop_and_log(self):
         self.start_service(limits=Limits(belt_cool_pv=25))
         st = self.client.request("start", profile=profile(z3=40), user="jon")["status"]
