@@ -8,5 +8,6 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('accounts/', include('django.contrib.auth.urls')),
     path('favicon.ico', RedirectView.as_view(url=static_url('img/favicon.svg'), permanent=True)),
+    path('profiles/', include('profiles.urls')),
     path('', include('core.urls')),
 ]

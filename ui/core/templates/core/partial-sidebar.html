@@ -7,11 +7,17 @@
     </div>
     {% if user.is_authenticated %}
         <ul class="sidebar-nav" data-coreui="navigation" data-simplebar>
-            {% with url_name=request.resolver_match.url_name %}
+            {% with url_name=request.resolver_match.url_name app_name=request.resolver_match.app_name %}
             <li class="nav-item">
                 <a class="nav-link {% if url_name == 'home' %}active{% endif %}" href="{% url 'home' %}">
                     <i class="nav-icon cil-fire"></i>
                     Operator View
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {% if app_name == 'profiles' %}active{% endif %}" href="{% url 'profiles:list' %}">
+                    <i class="nav-icon cil-chart-line"></i>
+                    Profiles
                 </a>
             </li>
             {% if user.is_staff %}

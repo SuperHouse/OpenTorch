@@ -1,0 +1,171 @@
+{% extends "core/base-with-sidebar.html" %}
+{% load static tz %}
+
+{% block title %}
+    OpenTorch: Profiles
+{% endblock title %}
+
+{% block h1 %}
+    Profiles
+{% endblock h1 %}
+
+{% block content %}
+{% timezone device_tz %}
+    <div class="row">
+        <div class="col-12 col-xl-4">
+            <div class="card mb-3">
+                <div class="card-header d-flex align-items-center justify-content-between gap-2">
+                    <div>
+                        <div>Last sync from Register</div>
+                        <div class="small text-body-secondary">
+                            {% if sync_state.last_success_dt %}
+                                {{ sync_state.last_success_dt|date:"j-N-Y H:i" }}
+                            {% else %}
+                                Not yet
+                            {% endif %}
+                        </div>
+                    </div>
+                    <form method="post" action="{% url 'profiles:sync' %}" id="update-now-form">
+                        {% csrf_token %}
+                        {% if selected %}<input type="hidden" name="v" value="{{ selected.pk }}">{% endif %}
+                        <button type="submit" class="btn btn-primary btn-touch text-nowrap" id="update-now-btn">
+                            <i class="cil-reload me-1"></i>
+                            Update now
+                        </button>
+                    </form>
+                </div>
+
+                {% if sync_state.last_error %}
+                    <div class="alert alert-warning rounded-0 border-start-0 border-end-0 mb-0 small">
+                        <i class="bi bi-exclamation-triangle me-1"></i>
+                        Last try {{ sync_state.last_attempt_dt|date:"j-N-Y H:i" }}: {{ sync_state.last_error }}
+                    </div>
+                {% endif %}
+                {% if sync_state.warnings %}
+                    <div class="alert alert-warning rounded-0 border-start-0 border-end-0 mb-0 small">
+                        <div class="fw-semibold">Not used, because the oven cannot run them:</div>
+                        <ul class="mb-0 ps-3">
+                            {% for line in sync_state.warnings %}<li>{{ line }}</li>{% endfor %}
+                        </ul>
+                    </div>
+                {% endif %}
+
+                {% if versions %}
+                    <div class="list-group list-group-flush">
+                        {% for v in versions %}
+                            {% with spark=v.profile.sparkline_small %}
+                                <a href="?v={{ v.pk }}" class="list-group-item list-group-item-action profile-row{% if v == selected %} active{% endif %}"
+                                   {% if v == selected %}aria-current="true"{% endif %}>
+                                    <svg class="profile-spark" width="{{ spark.width }}" height="{{ spark.height }}" viewBox="0 0 {{ spark.width }} {{ spark.height }}" aria-hidden="true">
+                                        <line x1="0" x2="{{ spark.width }}" y1="{{ spark.liquidus_y }}" y2="{{ spark.liquidus_y }}" class="spark-liquidus" />
+                                        <polyline points="{{ spark.points }}" class="spark-curve" />
+                                    </svg>
+                                    <div class="flex-grow-1 min-w-0">
+                                        <div class="fw-semibold text-truncate">{{ v.profile.name }}</div>
+                                        <div class="small profile-row-sub text-truncate">{{ v.name }} v{{ v.version }} · {{ v.belt_hz }} Hz</div>
+                                    </div>
+                                </a>
+                            {% endwith %}
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="card-body">
+                        <p class="mb-0"><i>No profiles yet. Tap "Update now" to get them from Register.</i></p>
+                    </div>
+                {% endif %}
+                <div class="card-footer small text-body-secondary">
+                    Profiles are edited in Register. The oven gets only SAVED versions, and only those
+                    for {% if oven %}the {{ oven.oven_type_name }}{% else %}its type of oven{% endif %}.
+                </div>
+            </div>
+        </div>
+
+        {% if selected %}
+            <div class="col-12 col-xl-8">
+                <div class="card mb-3">
+                    <div class="card-header">
+                        <div class="fw-semibold">{{ selected.profile.name }}</div>
+                        <div class="small text-body-secondary">
+                            Target board profile
+                            {% if selected.profile.paste %}· {{ selected.profile.paste }}{% endif %}
+                            {% if selected.profile.alloy %}· {{ selected.profile.alloy }}{% endif %}
+                            · liquidus {{ selected.profile.liquidus_c }} °C
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-3">
+                            <div class="col-12 col-xxl-8">
+                                <div class="profile-chart">
+                                    <canvas id="target-chart" role="img"
+                                            aria-label="Target curve of {{ selected.profile.name }}. The values are in the table."></canvas>
+                                </div>
+                            </div>
+                            <div class="col-12 col-xxl-4">
+                                <table class="table table-sm mb-0 profile-points">
+                                    <thead>
+                                        <tr><th>Point</th><th class="text-end">Time</th><th class="text-end">Temp.</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for p in points %}
+                                            <tr>
+                                                <td>{{ p.n }} {{ p.label }}</td>
+                                                <td class="text-end">{{ p.time_s }} s</td>
+                                                <td class="text-end">{{ p.temp_c }} °C</td>
+                                            </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        {% if selected.profile.notes %}
+                            <p class="small text-body-secondary mt-3 mb-0">{{ selected.profile.notes|linebreaksbr }}</p>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="card mb-3">
+                    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div>
+                            <div class="fw-semibold">{% if oven %}{{ oven.oven_type_name }} settings{% else %}Oven settings{% endif %} · {{ selected.name }}, version {{ selected.version }}</div>
+                            <div class="small text-body-secondary">
+                                {% if selected.source == 'OVEN' %}Saved on the oven{% else %}Made in Register{% endif %}
+                                {% if selected.created_by %}by {{ selected.created_by }}{% endif %},
+                                {{ selected.created_dt|date:"j-N-Y H:i" }}
+                            </div>
+                        </div>
+                        <div class="text-end">
+                            <div class="fw-semibold">Belt {{ selected.belt_hz }} Hz</div>
+                            {% if belt_mm_per_min %}<div class="small text-body-secondary">about {{ belt_mm_per_min }} mm/min</div>{% endif %}
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        {% if grid %}
+                            {% include "profiles/partial-zones.html" %}
+                        {% else %}
+                            <p class="mb-0">SVs, zone 1 first: {{ selected.zone_svs|join:", " }} °C</p>
+                        {% endif %}
+                        {% if selected.notes %}
+                            <p class="small text-body-secondary mt-3 mb-0">{{ selected.notes|linebreaksbr }}</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+{% endtimezone %}
+{% endblock content %}
+
+{% block extra_js %}
+    {% if chart_data %}
+        {{ chart_data|json_script:"target-data" }}
+        <script src="{% static 'vendor/chartjs/chart.umd.js' %}"></script>
+        <script src="{% static 'js/profile-chart.js' %}"></script>
+    {% endif %}
+    <script>
+        document.getElementById('update-now-form').addEventListener('submit', function () {
+            var btn = document.getElementById('update-now-btn');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Syncing…';
+        });
+    </script>
+{% endblock extra_js %}

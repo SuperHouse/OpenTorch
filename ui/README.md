@@ -11,7 +11,7 @@ in `../replacement-plan.md` ("UI design", "Screens" and "Register integration").
 
 ## Status (2026-12-18)
 
-Phase 4, step 1: the skeleton.
+Phase 4, steps 1 and 2: the skeleton, and the profile sync from Register.
 
 - The Testomatic layout: sidebar, top bar with the operator's name and avatar, footer with the
   version, and the login page.
@@ -20,6 +20,7 @@ Phase 4, step 1: the skeleton.
 - The settings page: profile sync interval, belt speed calibration, time zone and the two
   chimes. The Register URL and API key are shown read only.
 - A placeholder for the operator view.
+- The Profiles page and the sync from Register (see "Profiles" below).
 - All front-end files are kept in `static/vendor/` (no CDN). See its README.
 
 ## Set-up on a development Mac
@@ -52,6 +53,28 @@ cp .env.template .env          # then set SECRET_KEY, and the Register URL and k
   log in with the same password.
 - A local account made with `createsuperuser` works without Register. Only a superuser sees
   the Admin link.
+
+## Profiles
+
+The oven keeps a local copy of what Register gives it: the oven and its type (zones, limits),
+and the latest SAVED version of each set of oven settings for its type, with its paste profile
+and target curve (`GET reflow/oven/` and `GET reflow/settings/`, see `register/API.md`). The
+oven runs from this copy, so it works when Register cannot be reached.
+
+- **Sync:** `.venv/bin/python manage.py sync_profiles`, or "Update now" on the Profiles page.
+  On the oven, run it once at start-up, and from a timer every 5 minutes with `--if-due`: it
+  then syncs only when the interval in Settings (15 minutes, 1 hour, or at start-up only) has
+  passed. The systemd units come in Phase 5.
+- **A failed sync changes nothing.** The page shows the error, and the oven keeps the profiles
+  that it has.
+- **Nothing is deleted.** A SAVED version never changes, so a sync only adds versions. A
+  version that is no longer in Register's list (an older version, or a set deleted in
+  Register) is kept, because sessions can name it, but it is not shown.
+- **Checks:** a version that the oven cannot run (another oven type, the wrong number of SVs,
+  an SV or belt speed outside the oven type's limits, a target curve that is not the five
+  points START, HEAT, SOAK, SPIKE, COOL with times going up from 0 s) is not used, and the page
+  lists it. The supervisor checks the SVs again against its own limits before it heats.
+- The belt speed shows in mm/min too when the belt calibration is set in Settings.
 
 ## Tests
 

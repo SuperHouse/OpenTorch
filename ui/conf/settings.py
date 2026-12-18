@@ -41,6 +41,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'register_satellite',
     'core',
+    'profiles',
     'django.contrib.staticfiles',
 ]
 

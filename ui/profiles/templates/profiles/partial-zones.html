@@ -1,0 +1,13 @@
+{# The zones in the oven's own layout. `grid` from OvenInfo.zone_grid(). The same as Register's reflow/partial-zones.html. #}
+<div class="overflow-x-auto">
+    <div class="zone-grid" style="--zone-columns: {{ grid.columns }};">
+        {% for cell in grid.cells %}
+            <div class="zone-cell{% if cell.value == 0 %} zone-off{% endif %}"
+                 style="grid-row: {{ cell.row }}; grid-column: {{ cell.column }} / span {{ cell.span }};">
+                <div class="zone-label">{{ cell.label }} <span>Z{{ cell.zone }}</span></div>
+                <div class="zone-value">{% if cell.value == 0 %}Off{% else %}{{ cell.value }} °C{% endif %}</div>
+            </div>
+        {% endfor %}
+        <div class="zone-belt"><span>Entry</span><span>Belt &rarr;</span><span>Exit</span></div>
+    </div>
+</div>

@@ -345,3 +345,118 @@ body.display-mode .body.flex-grow-1 {
     padding: 1.25rem;
 }
 
+
+/* ---- OpenTorch's own rules ---- */
+
+/* Larger buttons for the touchscreen: at least 52 CSS px high (replacement-plan.md, "Screens") */
+.btn-touch {
+    min-height: 52px;
+    padding-left: 1rem;
+    padding-right: 1rem;
+}
+
+/* Reflow oven zones, drawn in the oven's own layout (profiles/partial-zones.html): top heaters,
+   belt, bottom heaters, entry on the left. Copied from Register's style.css. */
+.zone-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--zone-columns), minmax(4.5rem, 1fr));
+    gap: 0.5rem;
+    min-width: max-content;
+}
+
+.zone-cell {
+    background-color: var(--cui-tertiary-bg);
+    border: 1px solid var(--cui-border-color);
+    border-radius: var(--cui-border-radius);
+    padding: 0.4rem;
+    text-align: center;
+}
+
+.zone-label {
+    font-size: 0.8rem;
+}
+
+.zone-label span {
+    color: var(--cui-secondary-color);
+}
+
+.zone-value {
+    font-size: 1.25rem;
+    font-weight: 600;
+}
+
+.zone-off .zone-value {
+    color: var(--cui-secondary-color);
+    font-weight: 400;
+}
+
+.zone-belt {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: space-between;
+    border-top: 2px solid var(--cui-border-color);
+    border-bottom: 2px solid var(--cui-border-color);
+    color: var(--cui-secondary-color);
+    font-size: 0.8rem;
+    padding: 0.1rem 0.5rem;
+}
+
+/* Profiles list: one row per settings version, with a small target curve. Rows are at least
+   52 px high for the touchscreen. */
+.profile-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 56px;
+}
+
+.profile-row-sub {
+    color: var(--cui-secondary-color);
+}
+
+.profile-row.active .profile-row-sub {
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.profile-spark {
+    flex: none;
+}
+
+.spark-curve {
+    fill: none;
+    stroke: #D9480F;
+    stroke-width: 2;
+    stroke-linejoin: round;
+}
+
+.spark-liquidus {
+    stroke: var(--cui-secondary-color);
+    stroke-width: 1;
+    stroke-dasharray: 3 2;
+}
+
+.profile-row.active .spark-curve,
+.profile-row.active .spark-liquidus {
+    stroke: #fff;
+}
+
+.min-w-0 {
+    min-width: 0;
+}
+
+.profile-chart {
+    position: relative;
+    height: 260px;
+}
+
+/* The table header colour from Register (primary) is too heavy inside a card here */
+.profile-points > thead tr {
+    background-color: transparent;
+    color: inherit;
+}
+
+.profile-points td,
+.profile-points th {
+    white-space: nowrap;
+}
