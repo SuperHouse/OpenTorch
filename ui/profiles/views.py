@@ -70,6 +70,8 @@ def profile_sync(request):
             messages.warning(request, result.summary())
         else:
             messages.success(request, result.summary())
+    if request.POST.get('back') == 'settings':
+        return redirect('device_settings_edit')
     url = reverse('profiles:list')
     selected = request.POST.get('v', '')
     return redirect(f'{url}?v={selected}' if selected.isdigit() else url)

@@ -18,6 +18,12 @@
     --op-bar-fg: #ffffff;
     --op-pill-fg: #374151;
     --op-bar-line: rgba(255, 255, 255, 0.45);
+    --op-grid: #ebedef;
+    --op-probe: #111827;
+    --op-beltline: #c4c9d0;
+    --op-btn-dark-bg: #1f2937;
+    --op-btn-dark-fg: #ffffff;
+    --op-error-bg: #fef2f2;
 
     position: fixed;
     inset: 0;
@@ -28,6 +34,31 @@
     font-variant-numeric: tabular-nums;
     overflow: hidden;
 }
+
+/* Dark mode (the operator's own choice, core.UserPreference): the sketch's dark palette.
+   The state colours of the top bar stay the same, except OFF. */
+html[data-theme="dark"] .op {
+    --op-bg: #14171e;
+    --op-card: #1f232d;
+    --op-border: #343a48;
+    --op-text: #e8eaee;
+    --op-heading: #d5d9e0;
+    --op-muted: #a3abb9;
+    --op-track: #2c313d;
+    --op-sel: #8b80ff;
+    --op-heat: #fb923c;
+    --op-red: #f87171;
+    --op-btn-border: #4b5262;
+    --op-grid: #2c313d;
+    --op-probe: #f3f4f6;
+    --op-beltline: #3b4150;
+    --op-btn-dark-bg: #e5e7eb;
+    --op-btn-dark-fg: #111827;
+    --op-error-bg: #3b1d1d;
+    color-scheme: dark;
+}
+html[data-theme="dark"] .op[data-state="OFF"],
+html[data-theme="dark"] .op[data-state="CONNECTING"] { --op-bar-bg: #0d0f14; }
 
 /* State colours (decided 2026-12-15). Text follows the fill for contrast. */
 .op[data-state="OFF"], .op[data-state="CONNECTING"] { --op-bar-bg: #374151; --op-bar-fg: #ffffff; --op-pill-fg: #374151; }
@@ -60,6 +91,10 @@
     color: inherit;
     font-size: 26px;
     line-height: 1;
+}
+
+.op-bar-btn[data-theme-toggle] {
+    font-size: 20px;
 }
 
 .op-bar-btn[aria-expanded="true"] {
@@ -272,8 +307,8 @@
 
 .op-btn-dark {
     border: 0;
-    background: #1f2937;
-    color: #ffffff;
+    background: var(--op-btn-dark-bg);
+    color: var(--op-btn-dark-fg);
 }
 
 /* ---- Main area: fixed control column, the rest fluid ---- */
@@ -354,7 +389,8 @@
 }
 
 .op-action.dark {
-    background: #1f2937;
+    background: var(--op-btn-dark-bg);
+    color: var(--op-btn-dark-fg);
 }
 
 .op-action:disabled {
@@ -427,7 +463,7 @@
 .op-error {
     border: 2px solid var(--op-red);
     border-radius: 8px;
-    background: #fef2f2;
+    background: var(--op-error-bg);
     color: var(--op-red);
     padding: 8px 12px;
     font-size: 14px;
@@ -644,7 +680,7 @@
 .op-beltline-rule {
     flex: 1;
     height: 2px;
-    background: #c4c9d0;
+    background: var(--op-beltline);
 }
 
 /* ---- Chart ---- */
@@ -689,7 +725,7 @@
 
 .op-chart-key .op-key-probe {
     height: 4px;
-    background: #111827;
+    background: var(--op-probe);
 }
 
 .op-chart-key b {
@@ -768,3 +804,11 @@
     }
 }
 
+
+.op-pass-link {
+    color: var(--op-sel);
+    font-weight: 600;
+    text-decoration: none;
+    padding: 8px 0;        /* a larger target than the text */
+}
+.op-wall .op-pass-link { display: none; }

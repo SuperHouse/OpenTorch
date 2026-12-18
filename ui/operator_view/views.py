@@ -94,6 +94,16 @@ def operator_view(request):
 
 
 @login_required
+def wall(request):
+    """The view-only wall display (1920 x 1080, always dark). A login is needed (Jon,
+    2026-12-18), but it sends no heartbeat, so it never keeps a session going (safety rule 11),
+    and it has no controls."""
+    context = page_context(request)
+    context['config']['viewOnly'] = True
+    return render(request, 'operator_view/wall.html', context)
+
+
+@login_required
 @require_GET
 def status_json(request):
     st = supervisor.status()

@@ -451,7 +451,8 @@ body.display-mode .body.flex-grow-1 {
 }
 
 /* The table header colour from Register (primary) is too heavy inside a card here */
-.profile-points > thead tr {
+.profile-points > thead tr,
+.pass-table > thead tr {
     background-color: transparent;
     color: inherit;
 }
@@ -555,4 +556,102 @@ body.display-mode .body.flex-grow-1 {
     height: 2px;
     margin-right: 0.35rem;
     vertical-align: middle;
+}
+
+/* ---- Page background (was inline on <body>) and dark mode ---- */
+body {
+    background-color: #e5edf5;
+}
+
+.theme-btn {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+}
+
+/* Dark mode for the pages with the sidebar. CoreUI 4.3 has no dark theme of its own, but its
+   components read these root variables, so they follow. The operator view has its own
+   palette (operator.css). */
+html[data-theme="dark"] {
+    color-scheme: dark;
+    --cui-body-color: rgba(232, 234, 238, 0.95);
+    --cui-body-color-rgb: 232, 234, 238;
+    --cui-body-bg: #1f232d;
+    --cui-body-bg-rgb: 31, 35, 45;
+    --cui-emphasis-color: #ffffff;
+    --cui-emphasis-color-rgb: 255, 255, 255;
+    --cui-secondary-color: rgba(232, 234, 238, 0.68);
+    --cui-secondary-color-rgb: 232, 234, 238;
+    --cui-secondary-bg: #343a48;
+    --cui-secondary-bg-rgb: 52, 58, 72;
+    --cui-tertiary-color: rgba(232, 234, 238, 0.38);
+    --cui-tertiary-bg: #2c313d;
+    --cui-tertiary-bg-rgb: 44, 49, 61;
+    --cui-high-emphasis: rgba(232, 234, 238, 0.95);
+    --cui-medium-emphasis: rgba(232, 234, 238, 0.68);
+    --cui-border-color: #343a48;
+    --cui-border-color-translucent: rgba(255, 255, 255, 0.15);
+    --cui-link-color: #a59cff;
+    --cui-link-color-rgb: 165, 156, 255;
+    --cui-link-hover-color: #c3bdff;
+    --cui-code-color: #f0a3c8;
+}
+
+html[data-theme="dark"] body {
+    background-color: #14171e;
+}
+
+html[data-theme="dark"] .card,
+html[data-theme="dark"] .list-group,
+html[data-theme="dark"] .table,
+html[data-theme="dark"] .form-control,
+html[data-theme="dark"] .form-select {
+    --cui-card-bg: #1f232d;
+    --cui-card-cap-bg: #262b36;
+    --cui-list-group-bg: #1f232d;
+    --cui-list-group-color: rgba(232, 234, 238, 0.95);
+    --cui-table-bg: transparent;
+    --cui-table-color: rgba(232, 234, 238, 0.95);
+    background-color: var(--cui-body-bg);
+    color: var(--cui-body-color);
+}
+
+html[data-theme="dark"] .list-group-item.active {
+    color: #ffffff;
+}
+
+html[data-theme="dark"] .btn-outline-primary {
+    --cui-btn-color: #a59cff;
+    --cui-btn-border-color: #a59cff;
+    --cui-btn-hover-color: #ffffff;
+    --cui-btn-hover-bg: #5b4ff0;
+    --cui-btn-hover-border-color: #5b4ff0;
+}
+
+/* CoreUI's own outline-secondary is so pale that the button looks disabled: the operator
+   view's outline button colours instead. */
+.btn-outline-secondary {
+    --cui-btn-color: #3c4b64;
+    --cui-btn-border-color: #b1b7c1;
+    --cui-btn-hover-color: #3c4b64;
+    --cui-btn-hover-bg: #ebedef;
+    --cui-btn-hover-border-color: #b1b7c1;
+}
+
+html[data-theme="dark"] .btn-outline-secondary {
+    --cui-btn-hover-color: #ffffff;
+    --cui-btn-hover-bg: #343a48;
+    --cui-btn-hover-border-color: #4b5262;
+    --cui-btn-color: #d5d9e0;
+    --cui-btn-border-color: #4b5262;
+}
+
+/* ---- Probe pass (oven_sessions/pass_report.html) ---- */
+.pass-chart {
+    position: relative;
+    height: 380px;
+}
+.pass-table td, .pass-table th {
+    padding-left: 1rem;
+    padding-right: 1rem;
 }

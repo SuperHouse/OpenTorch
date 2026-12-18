@@ -1,41 +1,81 @@
-{% extends "core/base-with-sidebar.html" %}
+{% extends "core/base.html" %}
+{% load static %}
+{# Full screen, as the operator view: the top bar shows the oven's state without a login. #}
+{# Left: the people who logged in here in the last 30 days (a tap fills in the email);     #}
+{# right: the form. The kiosk gets the on-screen keyboard (static/js/keyboard.js).         #}
 
 {% block title %}
     OpenTorch: Log in
 {% endblock title %}
 
-{% block h1 %}
-    Log in
-{% endblock h1 %}
+{% block extra_head %}
+    <link rel="stylesheet" href="{% static 'css/operator.css' %}">
+    <link rel="stylesheet" href="{% static 'css/login.css' %}">
+{% endblock extra_head %}
 
-{% block content %}
-    {% if session_stops_at %}
-        <div class="alert alert-warning" role="status" style="max-width: 560px;">
-            <strong>The oven is heating ({{ oven_state }}) and nobody is logged in.</strong>
-            The session stops at {{ session_stops_at|time:"H:i" }} unless someone logs in.
+{% block main %}
+<div class="op login" data-state="{{ oven_state }}">
+    <header class="op-bar">
+        <div class="op-brand login-brand">OpenTorch</div>
+        <span class="op-pill" role="status">{% if oven_state == 'LOST' %}NO SERVICE{% else %}{{ oven_state }}{% endif %}</span>
+        <div class="op-msg">
+            {% if session_stops_at %}Nobody logged in · the session stops at {{ session_stops_at|time:"H:i" }}
+            {% else %}Log in to use the oven{% endif %}
         </div>
-    {% endif %}
-    <div class="card" style="max-width: 400px;">
-        <div class="card-body">
+        <span class="op-clock" id="login-clock" data-tz="{{ time_zone }}"></span>
+    </header>
+
+    <main class="login-main">
+        {% if recent %}
+            <section class="op-card login-people" aria-labelledby="login-people-title">
+                <span class="op-label" id="login-people-title">Recent on this oven</span>
+                <div class="login-tiles">
+                    {% for p in recent %}
+                        <button type="button" class="login-tile" data-email="{{ p.email }}" aria-pressed="false">
+                            <span class="login-avatar" style="background-color: {{ p.color }};">{{ p.initials }}</span>
+                            <span class="login-who"><b>{{ p.name }}</b><span class="op-small">{{ p.sub }}</span></span>
+                        </button>
+                    {% endfor %}
+                    <button type="button" class="login-tile" data-email="" aria-pressed="false">
+                        <span class="login-avatar login-avatar-other">+</span>
+                        <span class="login-who"><b>Someone else</b><span class="op-small">Type your email</span></span>
+                    </button>
+                </div>
+                <p class="op-small mb-0">The people who logged in here in the last 30 days. Tap your name, then type your password.</p>
+            </section>
+        {% endif %}
+
+        <section class="op-card login-form-card">
+            <h1 class="login-title">Log in</h1>
+            <p class="op-small">Use your Register account.</p>
+
+            {% if session_stops_at %}
+                <div class="login-notice" role="status">
+                    <b>Nobody is logged in. The session stops at {{ session_stops_at|time:"H:i" }} unless someone logs in.</b>
+                    Then the heaters go off and the belt cools the oven.
+                </div>
+            {% endif %}
             {% if form.errors %}
-                <p class="text-danger">The email and password do not match. Try again.</p>
+                <div class="op-error" role="alert">The email and password do not match. Try again.</div>
             {% endif %}
 
-            <p class="text-body-secondary">Log in with your Register account.</p>
-
-            <form method="post" action="{% url 'login' %}">
+            <form method="post" action="{% url 'login' %}" id="login-form">
                 {% csrf_token %}
-                <div class="mb-3">
-                    <label for="{{ form.username.id_for_label }}" class="form-label">Email</label>
-                    <input type="email" name="{{ form.username.html_name }}" id="{{ form.username.id_for_label }}" class="form-control" value="{{ form.username.value|default_if_none:'' }}" autocomplete="username" required autofocus>
-                </div>
-                <div class="mb-3">
-                    <label for="{{ form.password.id_for_label }}" class="form-label">Password</label>
-                    <input type="password" name="{{ form.password.html_name }}" id="{{ form.password.id_for_label }}" class="form-control" autocomplete="current-password" required>
-                </div>
-                <button type="submit" class="btn btn-primary">Log in</button>
-                <input type="hidden" name="next" value="{{ next }}" />
+                <label for="{{ form.username.id_for_label }}" class="op-label">Email</label>
+                <input type="email" name="{{ form.username.html_name }}" id="{{ form.username.id_for_label }}" class="login-input"
+                       value="{{ form.username.value|default_if_none:'' }}" autocomplete="username" required
+                       {% if not recent %}autofocus{% endif %}>
+                <label for="{{ form.password.id_for_label }}" class="op-label">Password</label>
+                <input type="password" name="{{ form.password.html_name }}" id="{{ form.password.id_for_label }}" class="login-input"
+                       autocomplete="current-password" required>
+                <button type="submit" class="op-btn op-btn-dark login-submit">Log in</button>
+                <input type="hidden" name="next" value="{{ next }}">
             </form>
-        </div>
-    </div>
-{% endblock content %}
+        </section>
+    </main>
+</div>
+{% endblock main %}
+
+{% block extra_js %}
+    <script src="{% static 'js/login.js' %}"></script>
+{% endblock extra_js %}

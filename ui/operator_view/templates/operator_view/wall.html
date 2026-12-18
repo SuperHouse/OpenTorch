@@ -1,0 +1,20 @@
+{% extends "operator_view/operator.html" %}
+{% load static %}
+{# The view-only wall display: the dashboard's page with no controls, laid out for 1920 x 1080 #}
+{# and always dark. operator.js runs with config.viewOnly: no heartbeat (safety rule 11).     #}
+
+{% block title %}
+    OpenTorch: Wall display
+{% endblock title %}
+
+{% block theme %}dark{% endblock theme %}
+
+{% block page_head %}
+    <link rel="stylesheet" href="{% static 'css/wall.css' %}">
+{% endblock page_head %}
+
+{% block after_main %}
+    <div class="wall-note">View only. This screen has no controls and does not keep a session going.</div>
+{% endblock after_main %}
+
+{% block op_class %} op-wall{% endblock op_class %}

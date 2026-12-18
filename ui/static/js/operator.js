@@ -13,7 +13,9 @@
     var CHART_WINDOW_MS = 30 * 60 * 1000;
     var STATE_WORDS = {OFF: 'OFF', IDLE: 'IDLE', HEATING: 'HEATING', READY: 'READY', COOLING: 'COOLING',
                        FAULT: 'FAULT', LOST: 'NO SERVICE', CONNECTING: '…'};
-    var PROBE_COLOR = '#111827';
+    // Chart colours come from the page's CSS, so dark mode changes them too.
+    function cssVar(name) { return getComputedStyle(root).getPropertyValue(name).trim(); }
+    var PROBE_COLOR = cssVar('--op-probe') || '#111827';
 
     var status = cfg.status;        // the last status from opentorchd, or null
     var lost = !status;             // opentorchd does not answer
@@ -55,8 +57,11 @@
     function heartbeat() {
         post(URLS.heartbeat, {page: cfg.pageId}).catch(function () {});
     }
-    heartbeat();
-    setInterval(heartbeat, cfg.heartbeatS * 1000);
+    // The wall display (cfg.viewOnly) sends none: it must never keep a session going.
+    if (!cfg.viewOnly) {
+        heartbeat();
+        setInterval(heartbeat, cfg.heartbeatS * 1000);
+    }
 
     // ------------------------------------------------------------------ live data
 
@@ -176,6 +181,11 @@
         else if (state === 'HEATING' || state === 'READY') mode = 'stop';
         else if (state === 'FAULT') mode = 'reset';
 
+        if (cfg.viewOnly) {                // the wall display has no controls
+            action.hidden = true;
+            off.hidden = !!mode;
+            if (mode) return;
+        }
         off.hidden = !!mode;
         action.hidden = !mode;
         if (!mode) {
@@ -249,6 +259,13 @@
             el.classList.toggle('open', !p || p.open);
             el.textContent = !p ? '–' : p.open ? 'Open' : p.pv + ' °C';
         });
+        // The calibration screen of the session now (or the last one): its passes are found
+        // in the log by themselves (oven_sessions/passes.py).
+        var link = $('op-passes'), log = st && !lost && st.session ? st.session.log : null;
+        if (link) {
+            link.hidden = !log || !URLS.passes;
+            if (log) link.href = URLS.passes.replace('LOG', encodeURIComponent(log));
+        }
     }
 
     function row(label, value, warn) {
@@ -278,7 +295,10 @@
         } else {
             html += row('Belt', esc(beltText(st)), st.belt && st.belt.error);
             html += row('Heaters', st.heating ? 'On (contactor in)' : 'Off');
-            if (st.session && !st.session.ended) html += row('Bus misses', st.session.misses + ' this session');
+            if (st.session && !st.session.ended) {
+                if (st.session.user) html += row('Operator', esc(st.session.user));
+                html += row('Bus misses', st.session.misses + ' this session');
+            }
             html += row('Open UIs', st.clients);
             if (st.session && st.session.log && st.logging) html += row('Session log', esc(st.session.log));
             if (st.port_error) html += row('Serial adapter', esc(st.port_error), true);
@@ -327,6 +347,7 @@
 
     $('op-action').addEventListener('click', function () {
         var mode = this.dataset.mode;
+        if (cfg.viewOnly) return;
         var url = {start: cfg.start ? cfg.start.url : URLS.start, stop: URLS.stop, reset: URLS.reset}[mode];
         if (!url) return;
         busy = true;
@@ -368,7 +389,7 @@
 
     // Log out while heating: ask first (safety rule 11)
     $('op-logout-form').addEventListener('submit', function (e) {
-        if (status && status.heating && !lost && !$('op-logout-form').dataset.confirmed) {
+        if (!cfg.viewOnly && status && status.heating && !lost && !$('op-logout-form').dataset.confirmed) {
             e.preventDefault();
             setMenu(false);
             $('op-logout-at').textContent = clock(new Date(Date.now() + 5 * 60 * 1000));
@@ -446,10 +467,10 @@
             datasets.push({label: 'Probe ' + name, data: [], borderColor: PROBE_COLOR, backgroundColor: PROBE_COLOR,
                            borderWidth: 3, pointRadius: 0, pointHitRadius: 6, tension: 0, kind: 'probe', probe: name});
         });
-        datasets.push({label: 'SV', data: [], borderColor: '#321fdb', borderWidth: 2, borderDash: [7, 5],
+        datasets.push({label: 'SV', data: [], borderColor: cssVar('--op-sel') || '#321fdb', borderWidth: 2, borderDash: [7, 5],
                        pointRadius: 0, pointHitRadius: 0, kind: 'sv'});
 
-        var muted = '#636f83', grid = '#ebedef';
+        var muted = cssVar('--op-muted') || '#636f83', grid = cssVar('--op-grid') || '#ebedef';
         chart = new Chart($('op-chart'), {
             type: 'line',
             data: {datasets: datasets},

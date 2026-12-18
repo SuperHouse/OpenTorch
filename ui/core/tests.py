@@ -49,8 +49,25 @@ class PagesNeedLoginTest(TestCase):
 
     def test_login_page_renders(self):
         response = self.client.get(reverse('login'))
-        self.assertContains(response, 'Log in with your Register account')
+        self.assertContains(response, 'Use your Register account')
         self.assertContains(response, 'type="email"')
+        self.assertContains(response, 'NO SERVICE')       # the test runner has no opentorchd
+        self.assertNotContains(response, 'Recent on this oven')
+
+    def test_login_page_lists_recent_operators(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        User = get_user_model()
+        User.objects.create_user('a@example.com', 'a@example.com', 'pw', first_name='Ann', last_name='Lee',
+                                 last_login=timezone.now() - timedelta(days=2))
+        User.objects.create_user('old@example.com', 'old@example.com', 'pw',
+                                 last_login=timezone.now() - timedelta(days=40))
+        response = self.client.get(reverse('login'))
+        self.assertContains(response, 'Recent on this oven')
+        self.assertContains(response, 'data-email="a@example.com"')
+        self.assertContains(response, 'Ann Lee')
+        self.assertNotContains(response, 'old@example.com')
+        self.assertContains(response, 'Someone else')
 
 
 class LayoutTest(TestCase):
@@ -197,3 +214,83 @@ class RegisterSettingsCheckTest(TestCase):
     @override_settings(REGISTER_API_URL='', REGISTER_API_KEY='key')
     def test_not_set(self):
         self.assertEqual(self.run_check(), ['core.W001'])
+
+
+CONFIG = {
+    'limits': {'max_sv': 280, 'overtemp_margin': 20, 'comms_fail_polls': 3, 'read_tries': 2,
+               'max_belt_hz': 15.0, 'max_sv_no_belt': 100, 'belt_cool_pv': 80, 'ready_band': 10,
+               'ready_hold_s': 180, 'ready_lost_band': 15, 'ready_lost_s': 60},
+    'ui_timeout_s': 300, 'port': '/dev/cu.usbserial-TEST', 'log_dir': '/tmp/x',
+    'started': '2026-12-18T09:00:00+11:00', 'pid': 1,
+}
+
+
+class SettingsSystemTest(TestCase):
+    """The read-only side of the Settings page."""
+
+    def setUp(self):
+        self.client.force_login(make_staff())
+
+    def test_limits_from_the_supervisor(self):
+        from core import system
+        rows = dict((label, value) for label, value, _ in system.limit_rows(CONFIG))
+        self.assertEqual(rows['Highest SV'], '280 °C')
+        self.assertEqual(rows['Over-temperature trip'], 'SV + 20 °C')
+        self.assertEqual(rows['READY'], '±10 °C for 3 min')
+        self.assertEqual(rows['No-UI timeout'], '5 min')
+        with mock.patch('operator_view.supervisor.config', return_value=CONFIG):
+            response = self.client.get(reverse('device_settings_edit'))
+        self.assertContains(response, 'Safety limits')
+        self.assertContains(response, '/dev/cu.usbserial-TEST')
+        self.assertContains(response, '18-Dec-2026 09:00')
+        self.assertContains(response, reverse('wall'))
+
+    def test_no_service(self):
+        response = self.client.get(reverse('device_settings_edit'))
+        self.assertContains(response, 'its limits cannot be shown')
+
+    def test_sync_now_comes_back_here(self):
+        with mock.patch('profiles.views.sync_profiles', side_effect=__import__('profiles.sync', fromlist=['x']).SyncError('No.')):
+            response = self.client.post(reverse('profiles:sync'), {'back': 'settings'})
+        self.assertRedirects(response, reverse('device_settings_edit'), fetch_redirect_response=False)
+
+
+class ThemeAndKeyboardTest(TestCase):
+    def test_dark_mode_is_per_user(self):
+        user = make_staff()
+        self.client.force_login(user)
+        self.assertContains(self.client.get(reverse('profiles:list')), 'data-theme="light"')
+        self.assertEqual(self.client.post(reverse('toggle_theme')).json()['theme'], 'dark')
+        self.assertContains(self.client.get(reverse('profiles:list')), 'data-theme="dark"')
+        self.client.force_login(make_staff('other@example.com'))
+        self.assertContains(self.client.get(reverse('profiles:list')), 'data-theme="light"')
+
+    def test_keyboard_only_for_the_kiosk(self):
+        url = reverse('login')
+        self.assertContains(self.client.get(url, REMOTE_ADDR='127.0.0.1'), 'js/keyboard.js')
+        self.assertNotContains(self.client.get(url, REMOTE_ADDR='192.168.1.20'), 'js/keyboard.js')
+        with override_settings(OPENTORCH_KEYBOARD='always'):
+            self.assertContains(self.client.get(url, REMOTE_ADDR='192.168.1.20'), 'js/keyboard.js')
+        with override_settings(OPENTORCH_KEYBOARD='never'):
+            self.assertNotContains(self.client.get(url, REMOTE_ADDR='127.0.0.1'), 'js/keyboard.js')
+
+
+class WallTest(TestCase):
+    def test_wall_is_view_only_and_dark(self):
+        self.assertEqual(self.client.get(reverse('wall')).status_code, 302)     # a login is needed
+        self.client.force_login(make_staff())
+        response = self.client.get(reverse('wall'))
+        self.assertContains(response, 'data-theme="dark"')
+        self.assertContains(response, 'op-wall')
+        self.assertTrue(response.context['config']['viewOnly'])
+
+    def test_wall_is_in_both_menus(self):
+        self.client.force_login(make_staff())
+        wall = reverse('wall')
+        settings_page = self.client.get(reverse('device_settings_edit'))      # the sidebar
+        self.assertContains(settings_page, f'href="{wall}"')
+        self.assertContains(settings_page, 'Wall display')
+        dashboard = self.client.get(reverse('home'))                          # the dashboard menu
+        self.assertContains(dashboard, f'<a href="{wall}" class="op-menu-item">')
+        on_wall = self.client.get(wall)
+        self.assertContains(on_wall, f'<a href="{wall}" class="op-menu-item current" aria-current="page">')

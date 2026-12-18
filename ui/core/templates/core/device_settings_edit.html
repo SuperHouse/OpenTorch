@@ -1,4 +1,5 @@
 {% extends "core/base-with-sidebar.html" %}
+{% load tz %}
 
 {% block title %}
     OpenTorch: Settings
@@ -55,20 +56,78 @@
         </div>
 
         <div class="col-12 col-lg-5">
+            {% timezone tz %}
             <div class="card mb-3">
-                <div class="card-header">Register connection</div>
+                <div class="card-header d-flex align-items-center justify-content-between gap-2">
+                    <span>Register</span>
+                    <form method="post" action="{% url 'profiles:sync' %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="back" value="settings">
+                        <button type="submit" class="btn btn-outline-primary btn-sm">Sync now</button>
+                    </form>
+                </div>
                 <div class="card-body">
-                    <p class="text-body-secondary">
-                        These are set in <code>ui/.env</code> on the oven. This page cannot change them.
-                    </p>
-                    <dl class="row mb-0">
-                        <dt class="col-sm-4">URL</dt>
-                        <dd class="col-sm-8">{% if register_api_url %}<code>{{ register_api_url }}</code>{% else %}<span class="text-body-secondary">Not set</span>{% endif %}</dd>
-                        <dt class="col-sm-4">API key</dt>
-                        <dd class="col-sm-8 mb-0">{% if register_api_key %}<code>{{ register_api_key }}</code>{% else %}<span class="text-body-secondary">Not set</span>{% endif %}</dd>
+                    <dl class="row mb-0 settings-facts">
+                        <dt class="col-sm-5">Connection</dt>
+                        <dd class="col-sm-7">
+                            {% if sync_state.last_error %}<span class="text-danger">{{ sync_state.last_error }}</span>
+                            {% elif sync_state.last_success_dt %}Working{% else %}Not tried yet{% endif %}
+                        </dd>
+                        <dt class="col-sm-5">Last profile sync</dt>
+                        <dd class="col-sm-7">{% if sync_state.last_success_dt %}{{ sync_state.last_success_dt|date:"j-M-Y H:i" }}{% else %}Not yet{% endif %}</dd>
+                        <dt class="col-sm-5">Waiting to upload</dt>
+                        <dd class="col-sm-7"><a href="{% url 'oven_sessions:list' %}">{{ uploads_waiting }}</a></dd>
+                        <dt class="col-sm-5">URL</dt>
+                        <dd class="col-sm-7">{% if register_api_url %}<code>{{ register_api_url }}</code>{% else %}<span class="text-body-secondary">Not set</span>{% endif %}</dd>
+                        <dt class="col-sm-5">API key</dt>
+                        <dd class="col-sm-7 mb-0">{% if register_api_key %}<code>{{ register_api_key }}</code>{% else %}<span class="text-body-secondary">Not set</span>{% endif %}</dd>
+                    </dl>
+                    <p class="small text-body-secondary mt-2 mb-0">The URL and key are set in <code>ui/.env</code> on the oven. This page cannot change them.</p>
+                </div>
+            </div>
+
+            <div class="card mb-3" id="safety-limits">
+                <div class="card-header">Safety limits</div>
+                {% if limits %}
+                    <ul class="list-group list-group-flush">
+                        {% for label, value, note in limits %}
+                            <li class="list-group-item">
+                                <div class="d-flex justify-content-between gap-2"><span>{{ label }}</span><span class="fw-semibold text-nowrap">{{ value }}</span></div>
+                                {% if note %}<div class="small text-body-secondary">{{ note }}</div>{% endif %}
+                            </li>
+                        {% endfor %}
+                    </ul>
+                    <div class="card-footer small text-body-secondary">
+                        From the supervisor's configuration file. A browser cannot change them.
+                    </div>
+                {% else %}
+                    <div class="card-body text-body-secondary">The OpenTorch service does not answer, so its limits cannot be shown.</div>
+                {% endif %}
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-header">System</div>
+                <div class="card-body">
+                    <dl class="row mb-0 settings-facts">
+                        <dt class="col-sm-5">Serial adapter</dt>
+                        <dd class="col-sm-7">
+                            {% if config %}<code>{{ config.port }}</code>{% if port_error %}<div class="text-danger small">{{ port_error }}</div>{% endif %}
+                            {% else %}<span class="text-body-secondary">Service not answering</span>{% endif %}
+                        </dd>
+                        <dt class="col-sm-5">Software</dt>
+                        <dd class="col-sm-7">OpenTorch UI {{ VERSION }}</dd>
+                        <dt class="col-sm-5">Service up since</dt>
+                        <dd class="col-sm-7">{{ service_started|date:"j-M-Y H:i"|default:"–" }}</dd>
+                        <dt class="col-sm-5">Session logs</dt>
+                        <dd class="col-sm-7">
+                            {% if log_count is not None %}{{ log_count }}, {{ free_gb }} GB free{% else %}Folder not found{% endif %}
+                        </dd>
+                        <dt class="col-sm-5">Wall display</dt>
+                        <dd class="col-sm-7 mb-0"><a href="{{ wall_url }}">{{ wall_url }}</a></dd>
                     </dl>
                 </div>
             </div>
+            {% endtimezone %}
         </div>
     </div>
 {% endblock content %}

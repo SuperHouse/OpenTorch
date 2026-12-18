@@ -20,7 +20,7 @@ from profiles.sync import sync_profiles
 from profiles.tests import FakeClient, version
 
 from . import records, uploads
-from .models import Upload
+from .models import ProbePass, Upload
 
 User = get_user_model()
 
@@ -342,3 +342,148 @@ class PageTest(LogDirTestCase):
         self.assertContains(response, 'OpenTorch: Logs')            # the browser tab
         self.assertContains(response, '<h1 class="h3 mb-3">Logs</h1>', html=True)
         self.assertNotContains(response, 'Session history')
+
+
+def pass_rows(start=600.0, peak=245, step=2.5, tail_c=30):
+    """Log rows of probe T1 for one pass: 25 °C, up to `peak` in about 4 minutes, then down."""
+    rows, t, v = [], start, 25.0
+    up = True
+    while True:
+        rows.append(f'14:50:00.000,{t:.1f},ready,T1,{v:.0f},100,375,')
+        if up:
+            v += 2.0 if v < 150 else 0.8 if v < 200 else 1.6
+            up = v < peak
+        else:
+            v -= 3.0
+            if v <= tail_c:
+                rows.append(f'14:59:00.000,{t + step:.1f},ready,T1,{tail_c},100,375,')
+                break
+        t += step
+    return rows
+
+
+class PassTest(LogDirTestCase):
+    def setUp(self):
+        super().setUp()
+        sync_profiles(FakeClient(settings=[version()]))
+        self.user = User.objects.create_user('op@example.com', 'op@example.com', 'pw', is_staff=True)
+        self.client.force_login(self.user)
+
+    def write(self, rows, **changes):
+        base = ['14:40:02.736,0.0,event,,,,,start requested',
+                '14:40:06.316,3.6,event,,,,,"HEAT ON: Z1, Z2"']
+        return write_session(self.dir, rows=base + rows, **changes)
+
+    def test_found_and_measured(self):
+        from . import passes
+        self.write(pass_rows())
+        session = records.read('session-20261218-144002.csv')
+        paste = passes.paste_for(session)
+        self.assertEqual(paste.register_id, 2)
+        target = passes.target_for(paste)
+        self.assertEqual((target.heat, target.liquidus), ((150, 90), 217))
+        [found] = passes.find(session, target)
+        self.assertTrue(found.complete)
+        self.assertIsNone(found.revision)                # not a draft
+        m = found.register_measures()
+        self.assertEqual(m['peak_c'], 245)
+        self.assertGreater(m['tal_s'], 0)
+        rows = passes.comparison(found, target)
+        self.assertEqual(rows[0]['label'], 'Peak')
+        self.assertEqual(rows[0]['measured'], 245)
+
+    def test_draft_revision_at_the_pass(self):
+        from . import passes
+        profile = {'name': 'x (draft)', 'source': 'draft:1', 'version': '2', 'draft': True, 'paste_id': 2,
+                   'setpoints': [180] * 12, 'belt_hz': 5.8}
+        self.write(pass_rows(start=900), profile=profile,
+                   changes=[{'at_s': 500, 'user': 'op', 'version': '3', 'setpoints': [180] * 12, 'belt_hz': 5.8},
+                            {'at_s': 2000, 'user': 'op', 'version': '4', 'setpoints': [180] * 12, 'belt_hz': 5.8}])
+        [found] = passes.find(records.read('session-20261218-144002.csv'))
+        self.assertEqual(found.revision, 3)
+
+    def test_not_over_yet(self):
+        from . import passes
+        rows = pass_rows()[:60]                          # still above 40 °C at the end of the log
+        self.write(rows, heat_off_s=None, end_reason=None, log_closed=False)
+        [found] = passes.find(records.read('session-20261218-144002.csv'))
+        self.assertFalse(found.complete)
+        r = self.client.post(reverse('oven_sessions:pass_decide', args=['session-20261218-144002.csv']),
+                             {'start_s': found.key, 'action': 'save'})
+        self.assertFalse(ProbePass.objects.exists())
+        self.assertEqual(r.status_code, 302)
+
+    def test_page_save_discard(self):
+        self.write(pass_rows() + pass_rows(start=1500, peak=235))
+        url = reverse('oven_sessions:passes', args=['session-20261218-144002.csv'])
+        page = self.client.get(url)
+        self.assertContains(page, 'Probe pass 2')
+        self.assertContains(page, 'Time above liquidus (217 °C)')
+        page = self.client.get(url + '?n=1')
+        found = page.context['found']
+        self.client.post(reverse('oven_sessions:pass_decide', args=['session-20261218-144002.csv']),
+                         {'start_s': found.key, 'action': 'save'})
+        pp = ProbePass.objects.get()
+        self.assertEqual((pp.state, pp.upload_state, pp.by), ('SAVED', 'WAITING', 'op@example.com'))
+        self.assertEqual(pp.measures['peak_c'], 245)
+        self.client.post(reverse('oven_sessions:pass_decide', args=['session-20261218-144002.csv']),
+                         {'start_s': found.key, 'action': 'discard'})
+        pp.refresh_from_db()
+        self.assertEqual((pp.state, pp.upload_state), ('DISCARDED', ''))
+        self.assertContains(self.client.get(reverse('oven_sessions:list')), '2</a>')
+
+    def test_no_pass(self):
+        self.write([])
+        page = self.client.get(reverse('oven_sessions:passes', args=['session-20261218-144002.csv']))
+        self.assertContains(page, 'No probe pass in this session yet')
+
+    def test_saved_pass_goes_with_its_session(self):
+        self.write(pass_rows())
+        url = reverse('oven_sessions:passes', args=['session-20261218-144002.csv'])
+        found = self.client.get(url).context['found']
+        self.client.post(reverse('oven_sessions:pass_decide', args=['session-20261218-144002.csv']),
+                         {'start_s': found.key, 'action': 'save'})
+        client = UploadClient()
+        uploads.upload_waiting(client=client, now_too=True, status=None)
+        [sent] = client.sent[0]['data']['passes']
+        self.assertEqual(sent['peak_c'], 245)
+        self.assertEqual(sent['start_s'], found.key)
+        self.assertEqual(ProbePass.objects.get().upload_state, 'UPLOADED')
+
+    def test_pass_saved_after_its_session(self):
+        self.write(pass_rows())
+        uploads.upload_waiting(client=UploadClient(), now_too=True, status=None)
+        found = self.client.get(reverse('oven_sessions:passes', args=['session-20261218-144002.csv'])).context['found']
+        self.client.post(reverse('oven_sessions:pass_decide', args=['session-20261218-144002.csv']),
+                         {'start_s': found.key, 'action': 'save'})
+
+        class PassClient:
+            def __init__(self, error=None):
+                self.error, self.sent = error, []
+
+            def post(self, path, json=None, data=None, files=None):
+                self.sent.append((path, json))
+                if self.error:
+                    raise self.error
+                return FakePost({'id': 7})
+
+        uuid_ = Upload.objects.get().session_uuid
+        failing = PassClient(RegisterAPIError('Not found.', 404))
+        uploads.upload_waiting(client=failing, now_too=True, status=None)
+        self.assertEqual(failing.sent[0][0], f'reflow/sessions/{uuid_}/passes/')
+        pp = ProbePass.objects.get()
+        self.assertEqual(pp.upload_state, 'WAITING')
+        self.assertIsNotNone(pp.next_try_dt)
+        result = uploads.upload_waiting(client=PassClient(), now_too=True, status=None)
+        pp.refresh_from_db()
+        self.assertEqual((pp.upload_state, pp.register_id), ('UPLOADED', 7))
+        self.assertIn('1 probe pass sent', result.summary())
+
+    def test_local_session_makes_its_passes_local(self):
+        self.write(pass_rows(), profile={'name': 'TOML', 'source': 'file', 'version': '', 'draft': False,
+                                         'setpoints': [180] * 12, 'belt_hz': 5.8})
+        found = self.client.get(reverse('oven_sessions:passes', args=['session-20261218-144002.csv'])).context['found']
+        self.client.post(reverse('oven_sessions:pass_decide', args=['session-20261218-144002.csv']),
+                         {'start_s': found.key, 'action': 'save'})
+        uploads.scan(status=None)
+        self.assertEqual(ProbePass.objects.get().upload_state, 'LOCAL')

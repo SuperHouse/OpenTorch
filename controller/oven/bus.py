@@ -56,6 +56,7 @@ class Bus:
         self.gap = gap
         self.echo = echo
         self.port_error = None      # why the port is closed, or None
+        self.port_name = str(port)
         self._open = lambda: serial_factory(port, timeout=0.02, exclusive=True,
                                             **CARD_SETTINGS)
         self.ser = self._open()

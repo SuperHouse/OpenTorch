@@ -11,8 +11,10 @@ from core.models import DeviceSettings
 from operator_view import supervisor
 from operator_view.layout import ZONE_COLORS
 
-from . import records, uploads
-from .models import Upload
+import profile_report as report
+
+from . import passes, records, uploads
+from .models import ProbePass, Upload
 
 FILTERS = [('all', 'All'), ('faults', 'Faults'), ('not-uploaded', 'Not uploaded')]
 STARTED_FROM = {'KIOSK': 'Touchscreen', 'LAN': 'Browser', 'CLI': 'Command line'}
@@ -108,6 +110,8 @@ def session_list(request):
             'sv_range': f'{min(svs)}–{max(svs)} °C' if svs else 'none',
             'belt_hz': profile.get('belt_hz'),
             'changes': len(session.data.get('changes') or []),
+            'passes': len(passes.find(session, passes.target_for(passes.paste_for(session)))),
+            'passes_saved': ProbePass.objects.filter(log_name=session.log, state=ProbePass.State.SAVED).count(),
         }
         data = records.chart(session)
         if data:
@@ -174,3 +178,82 @@ def log_file(request, log_name):
     except OSError:
         raise Http404 from None
     return FileResponse(f, as_attachment=True, filename=log_name, content_type='text/csv')
+
+
+def _pass_session(log_name):
+    session = records.read(log_name)
+    if session is None:
+        raise Http404
+    return session
+
+
+@login_required
+def pass_report(request, log_name):
+    """The calibration screen: one probe pass of a session against the paste's target curve,
+    with profile_report.py's measures. ?n= picks the pass (default: the last one)."""
+    session = _pass_session(log_name)
+    paste = passes.paste_for(session)
+    target = passes.target_for(paste)
+    pairs = passes.with_state(passes.find(session, target or report.M8_SAC305), log_name)
+    try:
+        n = int(request.GET.get('n', len(pairs)))
+    except ValueError:
+        n = len(pairs)
+    n = min(max(n, 1), len(pairs)) if pairs else 0
+    context = {
+        'session': session,
+        'log_name': log_name,
+        'heat_on': session.heat_on_dt(),
+        'pairs': pairs,
+        'n': n,
+        'paste': paste,
+        'target_fallback': target is None,
+        'device_tz': DeviceSettings.get_solo().tzinfo(),
+        'upload': Upload.objects.filter(log_name=log_name).first(),
+    }
+    if pairs:
+        found, stored = pairs[n - 1]
+        use = target or report.M8_SAC305
+        context.update({
+            'found': found,
+            'stored': stored,
+            'rows': passes.comparison(found, use),
+            'pass_chart': passes.chart(found, use),
+            'found_at': session.at(found.start_s),
+            'few_cooling': found.measures['cool_seen'] < 60,
+        })
+    return render(request, 'oven_sessions/pass_report.html', context)
+
+
+@login_required
+@require_POST
+def pass_decide(request, log_name):
+    """Save or discard one pass (POST start_s, action = save / discard)."""
+    session = _pass_session(log_name)
+    target = passes.target_for(passes.paste_for(session)) or report.M8_SAC305
+    try:
+        key = round(float(request.POST.get('start_s', '')), 1)
+    except ValueError:
+        raise Http404 from None
+    found = next((f for f in passes.find(session, target) if f.key == key), None)
+    if found is None:
+        raise Http404
+    action = request.POST.get('action')
+    existing = ProbePass.objects.filter(log_name=log_name, start_s=key).first()
+    if existing and existing.upload_state == ProbePass.Upload.UPLOADED:
+        messages.error(request, 'This pass is in Register already: it cannot be changed here.')
+    elif action == 'save' and not found.complete:
+        messages.error(request, 'The pass is not over yet: wait until the probe is below 40 °C.')
+    elif action in ('save', 'discard'):
+        saving = action == 'save'
+        ProbePass.objects.update_or_create(log_name=log_name, start_s=key, defaults={
+            'end_s': found.end_s, 'revision': found.revision,
+            'measures': found.register_measures(),
+            'state': ProbePass.State.SAVED if saving else ProbePass.State.DISCARDED,
+            'upload_state': uploads.pass_upload_state(log_name) if saving else ProbePass.Upload.NONE,
+            'by': request.user.email or request.user.get_username(),
+            'last_error': '', 'next_try_dt': None,
+        })
+        messages.success(request, f'Pass {found.n} saved. It goes to Register with the next upload.'
+                         if saving else f'Pass {found.n} discarded.')
+    return redirect(reverse('oven_sessions:passes', args=[log_name]) + f'?n={found.n}')

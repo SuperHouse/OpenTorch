@@ -160,11 +160,13 @@ def analyse(trace, start, peak, end, target=M8_SAC305):
     }
 
 
-def report(m, target=M8_SAC305, out=print):
-    """Print one pass against the target."""
+def comparison(m, target=M8_SAC305):
+    """[(label, key, unit, decimals, measured, target, difference)] for one pass, values
+    rounded (None where the trace or the curve does not have it). The UI's calibration screen
+    shows the same rows (ui/oven_sessions/passes.py)."""
     want = target.measures()
     heat_c, soak_c = target.heat[0], target.soak[0]
-    rows = [("Feature", "Measured", "Target", "Difference")]
+    rows = []
     for label, key, unit, nd in [
             ("Peak", "peak", "°C", 0),
             (f"Time above liquidus ({target.liquidus:g} °C)", "tal", "s", 0),
@@ -174,8 +176,17 @@ def report(m, target=M8_SAC305, out=print):
             (f"Ramp, steepest {SLOPE_WINDOW:g} s", "ramp_max", "°C/s", 2),
             (f"Cooling, steepest {SLOPE_WINDOW:g} s", "cool_max", "°C/s", 2)]:
         got, aim = (None if v is None else round(v, nd) for v in (m[key], want[key]))
+        diff = None if got is None or aim is None else round(got - aim, nd)
+        rows.append((label, key, unit, nd, got, aim, diff))
+    return rows
+
+
+def report(m, target=M8_SAC305, out=print):
+    """Print one pass against the target."""
+    rows = [("Feature", "Measured", "Target", "Difference")]
+    for label, _, unit, nd, got, aim, diff in comparison(m, target):
         rows.append((label, *("--" if v is None else f"{v:.{nd}f} {unit}" for v in (got, aim)),
-                     "--" if got is None or aim is None else f"{got - aim:+.{nd}f}"))
+                     "--" if diff is None else f"{diff:+.{nd}f}"))
     w = [max(len(r[k]) for r in rows) for k in range(4)]
     for r in rows:
         out(f"  {r[0]:<{w[0]}}  {r[1]:>{w[1]}}  {r[2]:>{w[2]}}  {r[3]:>{w[3]}}")

@@ -1,0 +1,129 @@
+{% extends "core/base-with-sidebar.html" %}
+{% load static tz %}
+
+{% block title %}
+    OpenTorch: Probe pass
+{% endblock title %}
+
+{% block h1 %}
+    Probe pass{% if found %} {{ found.n }}{% endif %}
+{% endblock h1 %}
+
+{% block content %}
+{% timezone device_tz %}
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+        <a href="{% url 'oven_sessions:list' %}?log={{ log_name }}" class="btn btn-outline-secondary btn-touch">
+            <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Session of {{ heat_on|date:"j-M-Y H:i" }}
+        </a>
+        <span class="text-body-secondary">{{ session.profile.name }}</span>
+        {% if pairs|length > 1 %}
+            <nav class="ms-auto d-flex gap-1" aria-label="Passes of this session">
+                {% for f, stored in pairs %}
+                    <a href="?n={{ f.n }}" class="btn btn-touch {% if f.n == n %}btn-primary{% else %}btn-outline-primary{% endif %}"
+                       {% if f.n == n %}aria-current="page"{% endif %}>
+                        Pass {{ f.n }}{% if stored.state == 'SAVED' %} <i class="bi bi-check2" aria-label="saved"></i>{% elif stored.state == 'DISCARDED' %} <i class="bi bi-x" aria-label="discarded"></i>{% endif %}
+                    </a>
+                {% endfor %}
+            </nav>
+        {% endif %}
+    </div>
+
+    {% if not pairs %}
+        <div class="card">
+            <div class="card-body">
+                <p class="mb-2"><b>No probe pass in this session yet.</b></p>
+                <p class="mb-0 text-body-secondary">
+                    Plug the probe into socket 1 (T1), fix it to a scrap board, and send the board
+                    through when the oven is READY. A pass shows here when T1 has gone above 40 °C
+                    and reached 100 °C.
+                </p>
+            </div>
+        </div>
+    {% else %}
+        <div class="row">
+            <div class="col-12 col-xxl-7">
+                <div class="card mb-3">
+                    <div class="card-header d-flex justify-content-between flex-wrap gap-2">
+                        <span>T1 against the target curve of <b>{% if paste %}{{ paste.name }}{% else %}AIM M8 SAC305{% endif %}</b></span>
+                        <span class="small text-body-secondary">40 °C at {{ found_at|date:"H:i:s" }}{% if found.revision %} · rev {{ found.revision }}{% endif %}</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="pass-chart">
+                            <canvas id="pass-chart" role="img" aria-label="Probe T1 and the target curve. The values are in the table."></canvas>
+                        </div>
+                        {% if target_fallback %}
+                            <p class="small text-warning mb-0 mt-2">This session's paste profile is not on the oven, so the pass is compared with the AIM M8 SAC305 curve of profile_report.py.</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 col-xxl-5">
+                <div class="card mb-3">
+                    <div class="card-header">Measured against the target</div>
+                    <table class="table mb-0 pass-table">
+                        <thead>
+                            <tr><th></th><th class="text-end">Measured</th><th class="text-end">Target</th><th class="text-end">Difference</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for r in rows %}
+                                <tr>
+                                    <td>{{ r.label }}</td>
+                                    <td class="text-end fw-semibold">{% if r.measured is None %}–{% else %}{{ r.measured|floatformat:r.decimals }} {{ r.unit }}{% endif %}</td>
+                                    <td class="text-end">{% if r.target is None %}–{% else %}{{ r.target|floatformat:r.decimals }} {{ r.unit }}{% endif %}</td>
+                                    <td class="text-end">{% if r.diff is None %}–{% else %}{% if r.diff > 0 %}+{% endif %}{{ r.diff|floatformat:r.decimals }}{% endif %}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    <div class="card-footer small text-body-secondary">
+                        {% if few_cooling %}Only {{ found.measures.cool_seen|floatformat:0 }} s of cooling after the peak is in the log. {% endif %}
+                        The sensor card filters the probe a little, so the peak and the steepest rates read a little low.
+                    </div>
+                </div>
+
+                <div class="card mb-3">
+                    <div class="card-body d-flex flex-wrap align-items-center gap-2">
+                        <div class="me-auto">
+                            {% if stored.state == 'SAVED' %}
+                                <b>Saved</b> by {{ stored.by }}.
+                                <span class="text-body-secondary">
+                                    {% if stored.upload_state == 'UPLOADED' %}In Register.
+                                    {% elif stored.upload_state == 'LOCAL' %}Local only: the session is not for Register.
+                                    {% elif stored.upload_state == 'REFUSED' %}Register refused it: {{ stored.last_error }}
+                                    {% else %}Goes to Register with the next upload{% if stored.last_error %} ({{ stored.last_error }}){% endif %}.{% endif %}
+                                </span>
+                            {% elif stored.state == 'DISCARDED' %}
+                                <b>Discarded</b> by {{ stored.by }}.
+                            {% elif not found.complete %}
+                                <b>The pass is not over yet.</b> <span class="text-body-secondary">It can be saved when T1 is below 40 °C.</span>
+                            {% else %}
+                                <span class="text-body-secondary">Save it to keep it with the session in Register, or discard it.</span>
+                            {% endif %}
+                        </div>
+                        {% if stored.upload_state != 'UPLOADED' %}
+                            <form method="post" action="{% url 'oven_sessions:pass_decide' log_name %}" class="d-flex gap-2">
+                                {% csrf_token %}
+                                <input type="hidden" name="start_s" value="{{ found.key }}">
+                                {% if stored.state != 'DISCARDED' %}
+                                    <button type="submit" name="action" value="discard" class="btn btn-outline-secondary btn-touch">Discard</button>
+                                {% endif %}
+                                {% if stored.state != 'SAVED' %}
+                                    <button type="submit" name="action" value="save" class="btn btn-primary btn-touch" {% if not found.complete %}disabled{% endif %}>Save to Register</button>
+                                {% endif %}
+                            </form>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+{% endtimezone %}
+{% endblock content %}
+
+{% block page_js %}
+    {% if pass_chart %}
+        {{ pass_chart|json_script:"pass-data" }}
+        <script src="{% static 'vendor/chartjs/chart.umd.js' %}"></script>
+        <script src="{% static 'js/pass-chart.js' %}"></script>
+    {% endif %}
+{% endblock page_js %}

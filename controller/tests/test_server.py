@@ -124,6 +124,15 @@ class TestService(ServiceCase):
         return json.loads((self.dir / "logs" / st["session"]["log"]).with_suffix(".json")
                           .read_text())
 
+    def test_config(self):
+        self.start_service(ui_timeout=0.6)
+        cfg = self.client.request("config")["config"]
+        self.assertEqual(cfg["limits"]["max_sv"], self.sup.limits.max_sv)
+        self.assertEqual(cfg["limits"]["belt_cool_pv"], self.sup.limits.belt_cool_pv)
+        self.assertEqual(cfg["ui_timeout_s"], 0.6)
+        self.assertEqual(cfg["log_dir"], str(self.dir / "logs"))
+        self.assertTrue(cfg["started"])
+
     def test_session_record(self):
         self.start_service(limits=Limits(belt_cool_pv=25))
         st = self.client.request("start", profile=profile(z3=40), user="jon",

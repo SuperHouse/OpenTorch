@@ -1,0 +1,52 @@
+/* The wall display (operator_view/wall.html): the operator view's page laid out for a
+   1920 x 1080 screen, read from across the room. No controls: the action button is never
+   shown, and the left column becomes a strip under the chart. */
+.op-wall .op-bar {
+    height: 96px;
+    gap: 24px;
+}
+.op-wall .op-pill {
+    font-size: 30px;
+    padding: 8px 24px;
+}
+.op-wall .op-msg {
+    font-size: 26px;
+    font-weight: 600;
+}
+.op-wall .op-brand { font-size: 24px; }
+.op-wall .op-clock { font-size: 26px; }
+.op-wall [data-theme-toggle] { display: none; }     /* always dark */
+
+.op-wall .op-main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 14px;
+}
+.op-wall .op-right { display: contents; }
+.op-wall .op-zones { grid-row: 1; }
+.op-wall .op-chart-card { grid-row: 2; }
+.op-wall .op-left {
+    grid-row: 3;
+    flex-direction: row;
+    align-items: stretch;
+}
+.op-wall .op-left > * { flex: 1 1 0; min-width: 0; }
+.op-wall .op-left > .op-off { flex: 1.4 1 0; }
+.op-wall .op-action, .op-wall .op-change, .op-wall .op-error, .op-wall .op-mini { display: none !important; }
+
+.op-wall .op-tile { height: 150px; }
+.op-wall .op-tile-pv { font-size: 54px; }
+.op-wall .op-tile-unit { font-size: 22px; }
+.op-wall .op-tile-name { font-size: 20px; }
+.op-wall .op-tile-foot { font-size: 17px; }
+.op-wall .op-beltline { font-size: 18px; }
+.op-wall .op-probe { font-size: 26px; }
+.op-wall .op-profile-name { font-size: 22px; }
+
+.wall-note {
+    flex: none;
+    text-align: center;
+    padding: 0 0 8px;
+    font-size: 13px;
+    color: var(--op-muted);
+}

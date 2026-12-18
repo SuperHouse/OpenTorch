@@ -6,6 +6,9 @@
                     <span class="header-toggler-icon"></span>
                 </button>
                 <ul class="header-nav ms-auto d-flex align-items-center mb-0">
+                    <li class="nav-item me-2">
+                        {% include "core/partial-theme-button.html" with btn_class="btn btn-outline-secondary theme-btn" %}
+                    </li>
                     <li class="nav-item">
                         <span class="nav-link py-0 d-flex align-items-center">
                             <span class="me-2">{{ operator_display_name }}</span>

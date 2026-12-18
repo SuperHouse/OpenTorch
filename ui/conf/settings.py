@@ -39,6 +39,10 @@ CONTROLLER_DIR = BASE_DIR.parent / 'controller'
 if str(CONTROLLER_DIR) not in sys.path:
     sys.path.insert(0, str(CONTROLLER_DIR))
 OPENTORCH_SOCKET = os.environ.get('OPENTORCH_SOCKET', '')
+# The on-screen keyboard (static/js/keyboard.js): 'kiosk' = only for a browser on this computer
+# (the touchscreen; Chromium in kiosk mode has no keyboard of its own), 'always' (to try it on
+# a Mac), or 'never'.
+OPENTORCH_KEYBOARD = os.environ.get('OPENTORCH_KEYBOARD', 'kiosk')
 # Where opentorchd writes the session logs, for the chart history (its default: controller/logs).
 OPENTORCH_LOG_DIR = Path(os.environ.get('OPENTORCH_LOG_DIR', '') or CONTROLLER_DIR / 'logs')
 
@@ -83,6 +87,8 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'core.context_processors.project_version',
+                'core.context_processors.theme',
+                'core.context_processors.keyboard',
                 'register_satellite.context_processors.operator_avatar',
             ],
         },

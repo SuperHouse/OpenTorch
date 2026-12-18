@@ -63,3 +63,22 @@ class DeviceSettings(models.Model):
             return zoneinfo.ZoneInfo(self.timezone)
         except (zoneinfo.ZoneInfoNotFoundError, ValueError):
             return zoneinfo.ZoneInfo('UTC')
+
+
+class UserPreference(models.Model):
+    """One operator's own choices on this oven (the user is the local copy of the Register
+    user, so the choice follows the operator). Dark mode is the top bar's button, not a
+    setting (replacement-plan.md, "Screens")."""
+    user = models.OneToOneField('auth.User', on_delete=models.CASCADE, related_name='preference')
+    dark_mode = models.BooleanField(default=False)
+
+    def __str__(self):
+        return f'Preferences of {self.user}'
+
+    @classmethod
+    def theme(cls, user):
+        """'dark' or 'light' for a user (light when not logged in)."""
+        if not getattr(user, 'is_authenticated', False):
+            return 'light'
+        pref = cls.objects.filter(user=user).first()
+        return 'dark' if pref and pref.dark_mode else 'light'

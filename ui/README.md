@@ -11,8 +11,10 @@ in `../replacement-plan.md` ("UI design", "Screens" and "Register integration").
 
 ## Status (2026-12-18)
 
-Phase 4, steps 1 to 5: the skeleton, the profile sync from Register, the operator view, the
-session history with the uploads to Register, and tuning.
+Phase 4, steps 1 to 6: the skeleton, the profile sync from Register, the operator view, the
+session history with the uploads to Register, tuning, and the rest of the screens (settings
+with the supervisor's limits, the on-screen keyboard, probe passes, the wall display and dark
+mode).
 
 - The Testomatic layout: sidebar, top bar with the operator's name and avatar, footer with the
   version, and the login page.
@@ -25,6 +27,9 @@ session history with the uploads to Register, and tuning.
 - The Session history page and the upload queue (see "Session history" below).
 - Tuning: drafts, revisions, changes during a session, and "Save as version" to Register
   (see "Tuning" below).
+- The Settings page with the Register state, the supervisor's limits and the system facts,
+  probe passes, the wall display, the on-screen keyboard and dark mode (see "Step 6 screens"
+  below).
 - All front-end files are kept in `static/vendor/` (no CDN). See its README.
 
 ## Set-up on a development Mac
@@ -158,7 +163,8 @@ with markers, a link to its CSV log, and its upload state.
   oven does not send them again by itself. The page shows Register's message and a "Try again"
   button for when the cause is fixed.
 - Nothing is deleted from the oven after an upload.
-- Probe passes are not uploaded yet: they come with the probe calibration screen.
+- Saved probe passes go with their session (`passes`). A pass saved after its session was
+  uploaded goes alone to `POST reflow/sessions/<uuid>/passes/`, with the same retries.
 
 ## Tuning
 
@@ -193,6 +199,51 @@ The Tune page (`/tune/<id>/`) is the dashboard with the draft card in place of t
   - Register's answer, the new version, goes into the profile list at once. The older
     versions of its set leave the list, and if the set was "In use", the new version is.
 - **Discard** ends an open draft. It is refused while the draft's session runs.
+
+## Step 6 screens
+
+**Settings** (`/settings/`). The right column shows:
+
+- **Register:** the connection, the last profile sync, the number of uploads that wait, the
+  URL and the API key (read only), and "Sync now".
+- **Safety limits:** the supervisor's limits, read from opentorchd (`config` request on the
+  socket). They are set in the controller, not here. With no service, the card says so.
+- **System:** the serial adapter, the software version, when opentorchd started, the number
+  of session logs and the free disk space, and the link to the wall display.
+
+**Probe passes** (calibration). Nobody records a pass by hand (Jon, 2026-12-18): the UI finds
+each pass in the session log by itself, with the code of `controller/profile_report.py`. A pass
+is a rise of probe T1 through 40 °C that reaches 100 °C or more.
+
+- Open them from "Probe passes" on the Logs page, or from the link on the Probes card of the
+  dashboard during a session (`/sessions/<log>/passes/`).
+- The page shows the chart of the pass against the target curve of the paste profile, and a
+  table of the measures (ramp, soak, time above liquidus, peak, 40 °C to peak, cooling) with
+  the target and the difference. For a draft session it names the revision that ran.
+- **Save** or **Discard** each pass. Only a complete pass (the probe back below 40 °C, or the
+  session ended) can be saved. A saved pass goes to Register (see "Session history"). An
+  uploaded pass cannot be changed.
+
+**Wall display** (`/wall/`, "Wall display" in the sidebar and in the dashboard's menu): the
+dashboard for a large screen, dark, with no buttons. It needs
+a login (Jon, 2026-12-18), but it **sends no heartbeat**: a wall display alone does not keep a
+session alive (safety rule 11).
+
+**On-screen keyboard:** the kiosk has no keyboard, so the pages show their own keyboard on a
+text field (a number pad on number fields). Set `OPENTORCH_KEYBOARD` in `.env`:
+
+| Value    | Keyboard shown                                                          |
+|----------|-------------------------------------------------------------------------|
+| `kiosk`  | Only for a browser on the oven's own computer (127.0.0.1). The default. |
+| `always` | On every browser (for tests on a Mac).                                  |
+| `never`  | Never.                                                                  |
+
+The login page also shows the operators of the last 30 days as tiles: a tap fills in the
+email address.
+
+**Dark mode:** the moon button in the top bar. The choice is kept for each user. The dashboard
+and the wall have a full dark palette. The sidebar pages use dark values of the CoreUI colour
+variables, because CoreUI 4.3 has no dark theme.
 
 ## Tests
 

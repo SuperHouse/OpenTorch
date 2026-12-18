@@ -26,6 +26,15 @@ def status():
         return None
 
 
+def config():
+    """The limits and settings opentorchd runs with (read only), or None when it does not
+    answer."""
+    try:
+        return request('config', timeout=STATUS_TIMEOUT_S)['config']
+    except (ServiceLost, ServiceError, OSError, ValueError, KeyError):
+        return None
+
+
 def is_heating():
     """True while a session heats. False when opentorchd does not answer: then nothing can
     be heating under its control."""

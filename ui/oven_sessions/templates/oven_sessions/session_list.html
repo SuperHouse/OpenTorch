@@ -103,6 +103,7 @@
                                     <dt>Zone SVs</dt><dd>{{ facts.sv_range }}</dd>
                                     {% if facts.changes %}<dt>Changes</dt><dd>{{ facts.changes }}</dd>{% endif %}
                                     <dt>Bus misses</dt><dd>{{ s.data.misses|default:0 }}</dd>
+                                    <dt>Probe passes</dt><dd><a href="{% url 'oven_sessions:passes' selected.log %}">{% if facts.passes %}{{ facts.passes }}{% if facts.passes_saved %}, {{ facts.passes_saved }} saved{% endif %}{% else %}None found{% endif %}</a></dd>
                                     <dt>Log</dt><dd><a href="{% url 'oven_sessions:log_file' selected.log %}">{{ selected.log }}</a></dd>
                                 </dl>
                             </div>

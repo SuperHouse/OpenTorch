@@ -1,0 +1,84 @@
+/* The login page (registration/login.html), in the operator view's look (operator.css). */
+.op.login { overflow-y: auto; }
+.login-brand { padding-left: 14px; }
+
+.login-main {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 16px;
+    padding: 24px 16px;
+}
+
+.login-people { width: 520px; max-width: 100%; gap: 10px; }
+.login-tiles {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+.login-tile {
+    min-height: 76px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--op-border);
+    border-radius: 8px;
+    background: var(--op-card);
+    color: var(--op-text);
+    text-align: left;
+}
+.login-tile[aria-pressed="true"] {
+    border: 2px solid var(--op-sel);
+    padding: 9px 11px;
+}
+.login-avatar {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border-radius: 50%;
+    color: #ffffff;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.login-avatar-other { background: #9ca3af; font-size: 22px; }
+.login-who { display: flex; flex-direction: column; min-width: 0; }
+.login-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.login-form-card { width: 420px; max-width: 100%; gap: 6px; }
+.login-title { font-size: 26px; font-weight: 700; color: var(--op-heading); margin: 0; }
+.login-input {
+    height: 52px;
+    font-size: 18px;
+    padding: 0 12px;
+    margin-bottom: 8px;
+    border: 1px solid var(--op-btn-border);
+    border-radius: 8px;
+    background: var(--op-card);
+    color: var(--op-text);
+}
+.login-input:focus { outline: 3px solid var(--op-sel); outline-offset: 0; }
+.login-submit { margin-top: 6px; }
+.login-notice {
+    border: 2px solid #d97706;
+    background: #fffbeb;
+    color: #78350f;
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 15px;
+    margin-bottom: 6px;
+}
+html[data-theme="dark"] .login-notice { background: #3a2a0a; color: #fde68a; }
+
+@media (max-width: 960px) {
+    .login-main { flex-direction: column; align-items: center; }
+}
+
+#login-form {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}

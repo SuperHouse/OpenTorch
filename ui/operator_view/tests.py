@@ -213,8 +213,7 @@ class OperatorViewTest(ServiceTestCase):
         self.client.post(reverse('oven_start'))
         self.client.logout()
         response = self.client.get(reverse('login'))
-        self.assertContains(response, 'nobody is logged in')
-        self.assertContains(response, 'The session stops at')
+        self.assertContains(response, 'Nobody is logged in. The session stops at')
         login(self, email='other@example.com')
         self.client.post(reverse('oven_stop'))
 

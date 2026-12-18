@@ -1,0 +1,6 @@
+{# The dark-mode button (static/js/theme.js). `btn_class` styles it for its top bar. #}
+<button type="button" class="{{ btn_class }}" data-theme-toggle data-url="{% url 'toggle_theme' %}"
+        aria-label="{% if theme == 'dark' %}Switch to light mode{% else %}Switch to dark mode{% endif %}"
+        title="{% if theme == 'dark' %}Switch to light mode{% else %}Switch to dark mode{% endif %}">
+    <i class="bi {% if theme == 'dark' %}bi-sun{% else %}bi-moon{% endif %}" aria-hidden="true"></i>
+</button>

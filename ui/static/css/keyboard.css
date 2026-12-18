@@ -1,0 +1,57 @@
+/* The kiosk's on-screen keyboard (static/js/keyboard.js): fixed to the foot of the screen,
+   keys at least 52 px high (touch targets, replacement-plan.md "Screen sizes"). */
+.osk {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    padding: 8px 10px 10px;
+    background: #d1d5db;
+    border-top: 1px solid #9ca3af;
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.2);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    user-select: none;
+    touch-action: manipulation;
+}
+.osk[hidden] { display: none; }
+.osk-pad {
+    left: auto;
+    width: 360px;
+    border-left: 1px solid #9ca3af;
+    border-top-left-radius: 12px;
+}
+.osk-row {
+    display: flex;
+    gap: 6px;
+    max-width: 1100px;
+    width: 100%;
+    margin: 0 auto;
+}
+.osk-key {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 56px;
+    border: 0;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #1f2937;
+    font-size: 21px;
+    font-weight: 500;
+    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
+}
+.osk-key:active { background: #e5e7eb; }
+.osk-fn { background: #9ca3af; color: #ffffff; font-size: 17px; }
+.osk-on { background: #321fdb; }
+.osk-go { background: #321fdb; color: #ffffff; font-size: 18px; font-weight: 600; }
+
+/* While it is open, the page can scroll its last field above it. */
+html.osk-open body { padding-bottom: 300px; }
+html.osk-open .op { bottom: 290px; }
+
+html[data-theme="dark"] .osk { background: #0d0f14; border-color: #343a48; }
+html[data-theme="dark"] .osk-key { background: #2c313d; color: #e8eaee; }
+html[data-theme="dark"] .osk-fn { background: #4b5262; }
+html[data-theme="dark"] .osk-on, html[data-theme="dark"] .osk-go { background: #5b4ff0; color: #ffffff; }

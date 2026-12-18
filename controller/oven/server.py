@@ -11,6 +11,8 @@ Protocol: one JSON object per line, in both directions. A request has "cmd",
 and "id" if the client wants it back in the reply. A reply has "ok", and
 "error" when ok is false.
   status                        {"status": {...}}, see Service._snapshot
+  config                        {"config": {...}}: the limits, the no-UI timeout,
+                                the port and the log folder, read only
   start {profile, user, from}   profile: see profile.py. from: "KIOSK", "LAN"
                                 or "CLI" (the default), for the session record
   set {zones, belt_hz, version, user}
@@ -76,11 +78,24 @@ class Service:
         self._lock = threading.Lock()           # for the two fields below
         self._clients = {}                      # heartbeat client -> last seen
         self._last_beat = time.monotonic()
+        self.started = _now()
         sup.out = self._out
         sup.on_state = self._on_state
         self.snapshot = self._snapshot()
 
     # --------------------------------------------- called from other threads
+
+    def config(self):
+        """What the `config` request gives: the limits and settings the service runs with,
+        read only (the UI's Settings page shows them; nothing on the socket changes them)."""
+        return {
+            "limits": dataclasses.asdict(self.sup.limits),
+            "ui_timeout_s": self.ui_timeout,
+            "port": getattr(self.sup.bus, "port_name", None),
+            "log_dir": str(self.log_dir),
+            "started": self.started,
+            "pid": os.getpid(),
+        }
 
     def submit(self, cmd, request):
         """Queue a command for the control loop. The Future gets the reply."""
@@ -538,6 +553,8 @@ class SocketServer:
                     asyncio.wrap_future(service.submit(cmd, request)))
         elif cmd == "status":
             reply = {"ok": True, "status": service.snapshot}
+        elif cmd == "config":
+            reply = {"ok": True, "config": service.config()}
         elif cmd == "subscribe":
             self.subscribers.add(writer)
             reply = {"ok": True, "status": service.snapshot}

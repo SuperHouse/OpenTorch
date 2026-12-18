@@ -307,7 +307,13 @@ These come from `vendor-software-issues.md`.
    - **Save is final for the draft.** Its upload goes before the sessions in each upload round. A 409 or 404 sends it again at once as a new set, "Name (oven, 18 Dec)", with " 2", " 3" when the name is in use; nothing is merged. Register's answer goes into the profile list at once, and "In use" moves to the new version when the old one of its set was in use.
    - Also fixed in opentorchd: a stopped session now has its end reason before the stop's state change publishes a status (a test failed about 1 time in 4 on this race).
    - Not yet: change markers on the dashboard chart, trip limits beside the steppers, a draft that is not based on a version.
-6. The rest of the screens: settings with the supervisor's limits, the on-screen keyboard, probe calibration, the wall display, dark mode.
+6. **The rest of the screens (done 2026-12-18, on the Mac with the simulator; 133 UI tests, 143 controller tests):** Settings with the supervisor's limits, the on-screen keyboard, probe passes (calibration), the wall display and dark mode. Use: "Step 6 screens" in `ui/README.md`. Decisions:
+   - **Probe passes are found automatically,** with no Record / End buttons (Jon, 2026-12-18). The UI runs `profile_report.py` (`find_passes`, `analyse` and the new `comparison`) on the session log: a pass is a rise of T1 through 40 °C to 100 °C or more. The operator saves or discards each pass (`ProbePass` in the UI database). A saved pass goes in the session upload's `passes`; a pass saved after its session was uploaded goes alone to `POST reflow/sessions/{uuid}/passes/`, with the same retries and REFUSED rule as sessions.
+   - **The wall display needs a login** (Jon, 2026-12-18), but sends no heartbeat, so it does not keep a session alive (safety rule 11). It is the dashboard in view-only form, always dark. It is in the sidebar and in the dashboard's menu.
+   - **The limits come from opentorchd:** a new read-only `config` request on the socket gives the `Limits`, the UI timeout, the port, the log folder and the start time. The Settings page shows them; they are not changed from the UI.
+   - **The on-screen keyboard shows only for a browser on the oven's own computer** (by the client address 127.0.0.1 / ::1), set by `OPENTORCH_KEYBOARD` (`kiosk`, `always`, `never`). The login page also has tiles for the operators of the last 30 days.
+   - **Dark mode is a choice for each user** (`UserPreference`). The dashboard and the wall have the sketch's dark palette; the sidebar pages use dark values of CoreUI's colour variables, because CoreUI 4.3 has no dark theme.
+   - Not yet: change markers on the dashboard chart, trip limits beside the steppers, "Ready in about N min", and a pass found live on the dashboard (only the link). The pass upload and the settings upload have not been tried against the real Register. Nothing is tried on the oven.
 
 ## Hardware to get
 
