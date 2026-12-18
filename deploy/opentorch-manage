@@ -1,0 +1,9 @@
+#!/bin/sh
+# Run a Django management command of the UI on the Pi, as the UI's user and with its settings.
+# Examples: opentorch-manage sync_profiles
+#           opentorch-manage upload_sessions
+#           opentorch-manage createsuperuser
+# Installed to /usr/local/bin by deploy/install.sh.
+cd /opt/opentorch/ui || exit 1
+exec sudo -u opentorch-ui env OPENTORCH_ENV_FILE=/var/lib/opentorch/ui.env PYTHONDONTWRITEBYTECODE=1 \
+    /opt/opentorch/ui/venv/bin/python manage.py "$@"

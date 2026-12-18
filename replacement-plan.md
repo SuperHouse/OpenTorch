@@ -87,7 +87,7 @@ Decided 2026-12-13.
 Decided 2026-12-13 (replaces FastAPI + Jinja2 of 2026-11-24).
 
 - **Supervisor (`opentorchd`):** Python 3.11+, pyserial and the standard library only (asyncio Unix socket server, JSON lines). No web framework.
-- **UI (`opentorch-ui`):** Django 5 under ASGI (uvicorn), Django templates, SQLite for the UI's own data (local users, `DeviceSettings`, the profile cache, the upload queue). Live updates to the browser by **Server-Sent Events** from an async Django view that relays the supervisor's `subscribe` stream. Channels is not needed.
+- **UI (`opentorch-ui`):** Django 5 under ASGI (Daphne, since Phase 4 step 3), Django templates, SQLite for the UI's own data (local users, `DeviceSettings`, the profile cache, the upload queue). Live updates to the browser by **Server-Sent Events** from an async Django view that relays the supervisor's `subscribe` stream. Channels is not needed.
 - **Front end:** server-rendered pages styled with CoreUI 4.3.2 (Bootstrap 5), CoreUI Icons and Bootstrap Icons, Chart.js 4.4.0 for the live chart, and plain JavaScript (Alpine.js only if it helps). No build step. All files are kept on the device, not loaded from a CDN. Details in "UI design".
 - **Deployment:** two systemd services (`opentorchd`, `opentorch-ui`), and Chromium in kiosk mode for the touchscreen.
 
@@ -249,7 +249,7 @@ These come from `vendor-software-issues.md`.
 1. **A stop is final.** After a stop, nothing turns a heater back on until the operator explicitly starts again. This is the opposite of the vendor bug, where the patrol loop re-enabled zones after Stop Heating.
 2. **Controller over-temperature cut-off**, independent of the UI and tested. The cards also regulate themselves, but the vendor's PC-side cut-off did not work. **Implemented:** a heating zone trips at the highest SV among itself and its physical neighbours + margin (20 °C), any other zone at the highest SV + margin (2026-11-16: neighbour-aware, because a zone beside a hotter one is heated past its own SV; in the production SVs Z9/Z10 at 160 sit beside Z11/Z12 at 255/260). For such a zone a card that keeps heating is caught later (Z9 at 280 instead of 180).
 3. **Communication loss turns heaters off.** If a card stops answering, or the bus fails, the controller commands all heaters off and shows a fault. Single missed replies do happen while heating (1–5 per few minutes on some runs, probably switching noise; 2026-11-03), so retry each read and only fault after several consecutive misses. **Decided (2026-11-04):** keep the `ovenctl.py` defaults, 2 reads per poll and a fault after 3 failed polls in a row (6 failed reads, about 7 s at 2.4 s per poll round). Evidence: the 30-minute all-zone heating run had 0 misses in 744 polls per device, and every miss seen on 2026-11-03 was a single one followed by a good read.
-4. **Hardware watchdog (Phase 5).** The cards keep heating at their last command if the Pi dies, and software cannot fix that. Planned fix: a relay in the Start-latch or V1 (card/SSR-drive 12 V) circuit, held on by a heartbeat from the Pi, so heater drive power drops if the Pi stops.
+4. **Hardware watchdog (Phase 5).** The cards keep heating at their last command if the Pi dies, and software cannot fix that. **Decided 2026-12-18 (Jon): a relay contact in series with the heater contactor's coil** (the circuit that zone 1's AL2 output switches), held closed only while `opentorchd` sends pulses, so the heater mains drops if the Pi or the service stops. The cards, the sensors and the belt keep their power, so the belt still clears the oven (rule 10) and the readings stay available. The other options were the V1 12 V rail (it also powers the cards, so all readings go dead) and the Start latch (it also stops the belt). Design and test: Phase 5, step 4.
 5. **Defined conveyor behaviour on fault.** The VFD keeps running if communication stops (factory default, watchdog disabled). Decide whether the controller stops the belt on a fault, or keeps it running to clear boards from the oven. Consider enabling the VFD's own comms watchdog (Pr 9-03).
 6. **One master on the bus.** Connect either the vendor PC or the controller, never both.
 7. **Never overwrite the per-card PID values.** They are tuned per card and differ widely (see `CLAUDE.md`, Session 8). Read and keep them.
@@ -314,6 +314,29 @@ These come from `vendor-software-issues.md`.
    - **The on-screen keyboard shows only for a browser on the oven's own computer** (by the client address 127.0.0.1 / ::1), set by `OPENTORCH_KEYBOARD` (`kiosk`, `always`, `never`). The login page also has tiles for the operators of the last 30 days.
    - **Dark mode is a choice for each user** (`UserPreference`). The dashboard and the wall have the sketch's dark palette; the sidebar pages use dark values of CoreUI's colour variables, because CoreUI 4.3 has no dark theme.
    - Not yet: change markers on the dashboard chart, trip limits beside the steppers, "Ready in about N min", and a pass found live on the dashboard (only the link). The pass upload and the settings upload have not been tried against the real Register. Nothing is tried on the oven.
+
+### Phase 5 steps
+
+Started 2026-12-18. **Decided 2026-12-18 (Jon):** a **Raspberry Pi 5** (on hand), the watchdog relay in the **heater contactor's coil circuit** (safety rule 4), and a **separate data partition** for the data, with a read-only root.
+
+1. **Deploy files (done 2026-12-18, on the Mac; not yet tried on the Pi):** `deploy/` with `install.sh`, the systemd units (`opentorchd`, `opentorch-ui`, and timers for `sync_profiles --if-due` and `upload_sessions`, every minute), the configuration templates, `opentorch-manage` and the kiosk scripts. Use: [deploy/README.md](deploy/README.md). Decisions:
+   - **Two system users:** `opentorchd` (the only one in `dialout`) and `opentorch-ui`. Both are in the group `opentorch`, which owns the socket and can read the logs. The services are hardened (`ProtectSystem=strict`, write access only to their own data folder).
+   - **All data in `/var/lib/opentorch`** (the data partition): `opentorchd.toml`, `ui.env`, the logs and the UI database. The code is a git clone at `/opt/opentorch`, with venvs made on the Pi.
+   - **No web server in front of Daphne.** Daphne listens on port 80 (by `CAP_NET_BIND_SERVICE`, not as root). Django's own ASGI static files handler (in `ui/conf/asgi.py`) serves `static/`, so `collectstatic` is not needed, and nothing is written to the read-only root. This is enough for a kiosk and a few browsers.
+   - **New UI settings:** `OPENTORCH_ENV_FILE` (the env file, in place of `ui/.env`) and `OPENTORCH_DB` (the database path). `LOGGING` sends warnings and errors to stderr, so they go to the journal with `DEBUG=False`.
+   - **`install.sh` refuses to run** while the overlay is on (the install would be lost), and while the oven is HEATING, READY or COOLING (a restart of `opentorchd` sends heat-off). It never overwrites the configuration files.
+   - **The kiosk uses `http://127.0.0.1/`,** so the UI sees the touchscreen's browser as local (the on-screen keyboard, start source KIOSK), with Chromium scale 1.5 (1920 x 1200 screen = 1280 x 800 CSS px).
+   - **Checked:** both test suites pass on **Python 3.13** (Raspberry Pi OS Trixie), not only 3.14. The UI with `DEBUG=False` under Daphne serves the pages, all static files and the live events, and refuses a wrong Host header. On SIGTERM, `opentorchd` sends heat-off before it exits.
+2. **Pi bring-up (at the oven):** Raspberry Pi OS 64-bit with desktop, the data partition (the method is still open: see "Data partition" in `deploy/README.md`), the comms check in [pi-check.md](pi-check.md), `install.sh`, the kiosk on the HOWENS touchscreen, and the UI from a browser on the LAN. The open oven tests (the Phase 3 done test, the first session through `opentorchd`, the first session from the UI) can be done on the Pi from here.
+3. **Read-only root:** the overlay on; the data survives a reboot and a power cut; the update procedure works.
+4. **Hardware watchdog (safety rule 4):**
+   - Trace the heater contactor's coil circuit (L314 / L316 / L317, the Schneider relays?) and record it in `CLAUDE.md`.
+   - Design the circuit: a relay contact, rated for the coil's 230 VAC inductive load, in series with the coil; the relay held on only while pulses arrive (a missing-pulse detector or charge pump, so that a GPIO stuck high or low drops it). Mains wiring: by Jon.
+   - `opentorchd` toggles a GPIO from its control loop, so a loop that hangs stops the pulses. On the Pi 5 this needs `gpiod` (libgpiod), because `RPi.GPIO` does not work on the Pi 5. Also systemd's `WatchdogSec` (a hung service is restarted, and the restart sends heat-off) and the Pi's hardware watchdog (a hung kernel reboots the Pi; the GPIO then stops).
+   - **Proposal, not decided:** pulses only while HEATING or READY. The relay would then also be a second cut-off, independent of the cards: it covers comms loss, when the heat-off to zone 1 cannot be delivered, and any card that turns on by itself after a stop (safety rule 1).
+   - Test: `kill -9` of `opentorchd` while heating: the contactor drops within the set time.
+5. **Operator procedure:** start-up, a normal session, a probe pass, shutdown, faults and the E-stop, in strict STE.
+6. **Done test:** a production session from the touchscreen with the vendor PC disconnected, the session in Register, and the watchdog test.
 
 ## Hardware to get
 

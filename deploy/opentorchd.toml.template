@@ -1,0 +1,14 @@
+# opentorchd's configuration on the Pi. deploy/install.sh copies this file to
+# /var/lib/opentorch/opentorchd.toml once, and never overwrites it. A wrong key is an error.
+# The keys: controller/opentorchd.py (KEYS) and the limits in controller/oven/supervisor.py (Limits).
+
+# The FTDI adapter (serial BH0109DI) by its fixed name. ttyUSB0 can change.
+port = "/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_BH0109DI-if00-port0"
+log_dir = "/var/lib/opentorch/logs"
+
+# Stop a session after this long without a logged-in UI (safety rule 11).
+# ui_timeout_s = 300
+
+# Change a safety limit only with a reason recorded in replacement-plan.md.
+# [limits]
+# max_sv = 280

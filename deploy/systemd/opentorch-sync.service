@@ -1,0 +1,23 @@
+# Sync the profiles from Register when the interval in Settings is due. Started by its timer.
+[Unit]
+Description=OpenTorch: profile sync from Register
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=opentorch-ui
+Group=opentorch-ui
+SupplementaryGroups=opentorch
+UMask=0027
+WorkingDirectory=/opt/opentorch/ui
+Environment=OPENTORCH_ENV_FILE=/var/lib/opentorch/ui.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/opentorch/ui/venv/bin/python manage.py sync_profiles --if-due
+TimeoutStartSec=5min
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/opentorch/ui
+ProtectHome=yes
+PrivateTmp=yes

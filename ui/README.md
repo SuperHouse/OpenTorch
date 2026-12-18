@@ -32,6 +32,13 @@ mode).
   below).
 - All front-end files are kept in `static/vendor/` (no CDN). See its README.
 
+## Set-up on the Pi
+
+See `../deploy/README.md`: `install.sh`, the services, the kiosk and the read-only root.
+On the Pi, the settings are in `/var/lib/opentorch/ui.env` (`OPENTORCH_ENV_FILE`), and the
+database is on the data partition (`OPENTORCH_DB`). Run management commands there with
+`opentorch-manage <command>`.
+
 ## Set-up on a development Mac
 
 From the `ui/` folder:

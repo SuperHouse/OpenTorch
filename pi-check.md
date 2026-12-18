@@ -4,13 +4,13 @@
 
 **Time:** about 1 hour, including a 10-minute unattended run.
 
-**This is a one-off check.** Development stays on the Macs until Phase 4 (see `replacement-plan.md`). Nothing here changes the oven or its wiring.
+**This is a one-off check.** It is part of the Pi bring-up (Phase 5 step 2 in `replacement-plan.md`): do it before `deploy/install.sh`, because after the install `opentorchd` holds the serial port. Nothing here changes the oven or its wiring.
 
 ## What you need
 
 - A Raspberry Pi 4 or 5 with Raspberry Pi OS (Bookworm or later, 64-bit), network access, and a keyboard/screen or SSH.
 - The FTDI FT232R USB-RS232 adapter (serial `BH0109DI`) and its cable to the oven's DE9.
-- Access to the project's git remote from the Pi. Dropbox has no Pi client, so the code goes over by git.
+- Access to GitHub from the Pi (the repository is public). Dropbox has no Pi client, so the code goes over by git: push the commits first.
 
 ## Part 1: set up the Pi (no oven needed)
 
@@ -22,7 +22,7 @@
    ```
 2. Clone the repository and go to the controller folder:
    ```sh
-   git clone <your remote URL> opentorch
+   git clone https://github.com/SuperHouse/OpenTorch.git opentorch
    cd opentorch/controller
    ```
 3. Create the venv and install the one dependency (pyserial):

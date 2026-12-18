@@ -19,7 +19,10 @@ from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-load_dotenv(BASE_DIR / '.env')  # take environment variables from ui/.env
+# Take environment variables from ui/.env, or from $OPENTORCH_ENV_FILE (on the Pi:
+# /var/lib/opentorch/ui.env, on the data partition; see deploy/README.md). Variables that are
+# already set in the environment are not changed.
+load_dotenv(os.environ.get('OPENTORCH_ENV_FILE') or BASE_DIR / '.env')
 
 SECRET_KEY = os.environ.get('SECRET_KEY')
 
@@ -104,7 +107,9 @@ ASGI_APPLICATION = 'conf.asgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        # On the Pi the database is on the data partition (OPENTORCH_DB in ui.env), because the
+        # root filesystem is read only.
+        'NAME': os.environ.get('OPENTORCH_DB') or BASE_DIR / 'db.sqlite3',
     }
 }
 
@@ -172,6 +177,20 @@ STATICFILES_DIRS = [
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# Everything at WARNING and above goes to stderr, also with DEBUG off, so that systemd's journal
+# has it (`journalctl -u opentorch-ui`). Django's own default shows nothing with DEBUG off.
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'handlers': {
+        'console': {'class': 'logging.StreamHandler'},
+    },
+    'root': {'handlers': ['console'], 'level': 'WARNING'},
+    'loggers': {
+        'django': {'handlers': ['console'], 'level': 'WARNING', 'propagate': False},
+    },
+}
 
 # Keeps the tests away from a real opentorchd (see core/test_runner.py).
 TEST_RUNNER = 'core.test_runner.SafeRunner'

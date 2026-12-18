@@ -1,0 +1,33 @@
+#!/bin/sh
+# Chromium full screen on the oven's touchscreen, with the UI of this computer.
+# Started at login of the desktop user (deploy/kiosk-setup.sh). Do not run it over SSH.
+#
+# The address must be 127.0.0.1: the UI then knows that the page is on the touchscreen (the
+# on-screen keyboard, and KIOSK as the start source of a session).
+# The scale gives the operator view's 1280 x 800 CSS pixels on the 1920 x 1200 screen.
+
+URL="${OPENTORCH_KIOSK_URL:-http://127.0.0.1/}"
+SCALE="${OPENTORCH_KIOSK_SCALE:-1.5}"
+PROFILE="$HOME/.cache/opentorch-kiosk"
+
+# Wait for the UI service (after a boot it needs some seconds).
+until curl -s -o /dev/null "$URL"; do
+    sleep 2
+done
+
+# Start Chromium again if it stops.
+while true; do
+    chromium \
+        --kiosk "$URL" \
+        --user-data-dir="$PROFILE" \
+        --force-device-scale-factor="$SCALE" \
+        --noerrdialogs \
+        --disable-infobars \
+        --disable-session-crashed-bubble \
+        --no-first-run \
+        --password-store=basic \
+        --disable-features=Translate \
+        --overscroll-history-navigation=0 \
+        --disable-pinch
+    sleep 2
+done

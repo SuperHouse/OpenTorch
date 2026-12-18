@@ -1,0 +1,35 @@
+# The supervisor: the only program that opens the oven's serial port (deploy/README.md).
+# Installed by deploy/install.sh. The port and the limits are in /var/lib/opentorch/opentorchd.toml.
+[Unit]
+Description=OpenTorch supervisor (opentorchd)
+Documentation=file:/opt/opentorch/controller/README.md
+# Never give up: the service also exits when the USB adapter is unplugged at start-up.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=opentorchd
+# The socket and the session logs get this group, so that the UI (and ovenctl) can use them.
+Group=opentorch
+SupplementaryGroups=dialout
+UMask=0027
+WorkingDirectory=/opt/opentorch/controller
+# /run/opentorch: the socket directory. Its default in oven/client.py is used when it exists.
+RuntimeDirectory=opentorch
+RuntimeDirectoryMode=0750
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/opentorch/controller/.venv/bin/python opentorchd.py --config /var/lib/opentorch/opentorchd.toml
+# SIGTERM: opentorchd sends heat-off (zone 1 first) before it exits. Give it the time.
+KillSignal=SIGTERM
+TimeoutStopSec=30
+Restart=always
+RestartSec=5
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/opentorch/logs
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
