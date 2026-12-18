@@ -188,13 +188,13 @@ Sketches: design canvas "OpenTorch operator view" (claude.ai artifact, private t
 
 Editing in Register and syncing after every probe pass would make tuning slow, so **oven settings can also be edited on the oven**. The paste profile (the target curve) stays Register only: it comes from the datasheet and is not tied to an oven.
 
-- **Drafts:** "Tune" on a settings set makes a local draft, a copy of one version (for example "Trial 1, draft from v3"). Only users with a tuning permission in Register can tune (mechanism to define); operators can only choose a profile.
+- **Drafts:** "Tune" on a settings set makes a local draft, a copy of one version (for example "Trial 1, draft from v3"). ~~Only users with a tuning permission in Register can tune (mechanism to define); operators can only choose a profile.~~ Changed 2026-12-18: anyone who can log in may tune.
 - **Revisions:** each set of changes applied to the oven is a numbered revision of the draft (rev 1, 2, 3 ...). Every probe pass and session log records the revision and the exact SVs and belt speed, so no history is lost.
 - **Changes during a session (draft sessions only):** the SVs and the belt speed of a draft session can be changed while the oven is hot, through the supervisor's `set` request. The oven takes 10 minutes or more to settle, so a stop and restart for each change would make tuning slow. Each change is logged with its time and shown as a marker on the chart. A session from a SAVED version cannot be changed. See safety rule 12.
 - **Save:** "Save as version" makes the draft a SAVED version on the oven and queues it for upload to Register (the same queue as session logs), as the next version of its named set or as a new named set. It can be used at once, marked "Not yet in Register" until the upload is accepted.
 - **Conflicts:** Register gives the version numbers. An upload says which version it is based on. If Register has a newer version of that set, it refuses the upload, and the oven saves the draft as a new named set (for example "Trial 1 (oven, 14 Dec)"). Nothing is merged or overwritten.
 - **Register work:** an endpoint that accepts a settings version from the oven, and two fields on the settings model: the source (Register or the oven) and the version it is based on.
-- **CLI (decided 2026-12-14):** `ovenctl` runs a draft by name through the supervisor, and exports a draft as TOML. **A TOML file given to `ovenctl heat --profile` is imported as a new draft before it runs**, so every session belongs to a profile, is listed in the session history and can be uploaded. The TOML format gets a `paste` key with the name of a synced paste profile (for example `paste = "AIM M8 SAC305"`); the import refuses a file whose paste is missing or unknown, and lists the paste profiles it knows. The draft is named after the file's `name`, and it is not based on a version, so when it is saved it goes to Register as a new named set. The separate local TOML profiles end; `profiles/*.toml` stay only as import files.
+- **CLI (decided 2026-12-14, replaced 2026-12-18: no TOML import, see Phase 4 step 5):** `ovenctl` runs a draft by name through the supervisor, and exports a draft as TOML. **A TOML file given to `ovenctl heat --profile` is imported as a new draft before it runs**, so every session belongs to a profile, is listed in the session history and can be uploaded. The TOML format gets a `paste` key with the name of a synced paste profile (for example `paste = "AIM M8 SAC305"`); the import refuses a file whose paste is missing or unknown, and lists the paste profiles it knows. The draft is named after the file's `name`, and it is not based on a version, so when it is saved it goes to Register as a new named set. The separate local TOML profiles end; `profiles/*.toml` stay only as import files.
 
 ## Oven states (decided 2026-12-15)
 
@@ -299,7 +299,14 @@ These come from `vendor-software-issues.md`.
    - **Every logged-in page sends the heartbeat (safety rule 11),** not only the dashboard: the session history can be open during a session.
    - Also fixed: during heat-on, opentorchd's status now has the new session and profile (before, the previous ones for a few seconds).
    - Not yet: probe passes (`passes` is empty), the waiting count on the Settings page and in the dashboard's top bar.
-5. Tuning: stored drafts in the supervisor, the TOML import as a draft, saving and uploading settings versions.
+5. **Tuning (done 2026-12-18, on the Mac with the simulator; 118 UI tests, 142 controller tests):** the app is `ui/tuning/`. Use: "Tuning" in `ui/README.md`. Decisions:
+   - **Drafts are kept in the UI database, not in the supervisor** (Jon, 2026-12-18). opentorchd only runs a profile marked `draft`, and `set` changes it (safety rule 12). The profile has `source` `draft:<id>`, `version` = the revision number, and the new field **`paste_id`** (the paste profile's Register id, `oven/profile.py`), so a draft session can be uploaded with `profile_id` and no settings version.
+   - **No TOML import** (Jon, 2026-12-18). This replaces the CLI decision of 2026-12-14 under "Tuning on the oven": `ovenctl.py` stays a test tool, and its sessions stay "Local only".
+   - **Anyone who can log in may tune** (Jon, 2026-12-18), not only users with a tuning permission in Register.
+   - **One open draft for each settings version:** "Tune" opens the one there is.
+   - **Save is final for the draft.** Its upload goes before the sessions in each upload round. A 409 or 404 sends it again at once as a new set, "Name (oven, 18 Dec)", with " 2", " 3" when the name is in use; nothing is merged. Register's answer goes into the profile list at once, and "In use" moves to the new version when the old one of its set was in use.
+   - Also fixed in opentorchd: a stopped session now has its end reason before the stop's state change publishes a status (a test failed about 1 time in 4 on this race).
+   - Not yet: change markers on the dashboard chart, trip limits beside the steppers, a draft that is not based on a version.
 6. The rest of the screens: settings with the supervisor's limits, the on-screen keyboard, probe calibration, the wall display, dark mode.
 
 ## Hardware to get

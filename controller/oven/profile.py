@@ -14,6 +14,7 @@ class Profile:
     source: str = ""             # e.g. "register", "cli"
     version: str = ""
     draft: bool = False          # only a draft may be changed during its session (rule 12)
+    paste_id: int | None = None  # Register's id of the paste profile, for the session upload
 
     @classmethod
     def parse(cls, p, default_name="unnamed"):
@@ -32,12 +33,15 @@ class Profile:
         draft = p.get("draft", False)
         if type(draft) is not bool:
             raise ValueError("draft must be true or false")
+        paste_id = p.get("paste_id")
+        if paste_id is not None and (type(paste_id) is not int or paste_id < 1):
+            raise ValueError("paste_id must be a whole number")
         return cls(str(p.get("name") or default_name),
                    {z: sv for z, sv in enumerate(svs, 1) if sv}, hz,
-                   str(p.get("source") or ""), str(p.get("version") or ""), draft)
+                   str(p.get("source") or ""), str(p.get("version") or ""), draft, paste_id)
 
     def as_dict(self):
         return {"name": self.name, "belt_hz": self.belt_hz, "source": self.source,
-                "version": self.version, "draft": self.draft,
+                "version": self.version, "draft": self.draft, "paste_id": self.paste_id,
                 "setpoints": [self.setpoints.get(z, 0)
                               for z in range(1, len(pr.ZONE_ADDRS) + 1)]}

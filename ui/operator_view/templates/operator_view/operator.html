@@ -7,6 +7,7 @@
 
 {% block extra_head %}
     <link rel="stylesheet" href="{% static 'css/operator.css' %}">
+    {% block page_head %}{% endblock page_head %}
 {% endblock extra_head %}
 
 {% block main %}
@@ -87,6 +88,7 @@
             </div>
             <div class="op-error" id="op-error" role="alert" hidden></div>
 
+            {% block left_profile %}
             <section class="op-card" id="op-profile">
                 <div class="op-card-head">
                     <span class="op-label">Profile</span>
@@ -111,6 +113,7 @@
                 </div>
                 <a href="{% url 'profiles:list' %}" class="op-btn op-btn-outline op-change" id="op-change">{% if chosen %}Change profile{% else %}Choose a profile{% endif %}</a>
             </section>
+            {% endblock left_profile %}
 
             <section class="op-card">
                 <div class="op-card-head"><span class="op-label">Probes</span></div>
@@ -162,6 +165,7 @@
             </section>
         </div>
     </main>
+    {% block after_main %}{% endblock after_main %}
 </div>
 {% endblock main %}
 
@@ -180,4 +184,5 @@
     </script>
     <script src="{% static 'vendor/chartjs/chart.umd.js' %}"></script>
     <script src="{% static 'js/operator.js' %}"></script>
+    {% block page_scripts %}{% endblock page_scripts %}
 {% endblock extra_js %}

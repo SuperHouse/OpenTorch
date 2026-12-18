@@ -93,25 +93,7 @@ def sync_profiles(client=None):
             if problem:
                 result.skipped.append(f"{_describe(data)}: {problem}")
                 continue
-            profile = _save_profile(data['profile'])
-            version, created = SettingsVersion.objects.get_or_create(
-                register_id=data['id'],
-                defaults={
-                    'settings_id': data['settings_id'],
-                    'name': data['name'],
-                    'oven_type_id': data['oven_type_id'],
-                    'version': data['version'],
-                    'created_dt': parse_datetime(data['created_dt']),
-                    'notes': data.get('notes') or '',
-                    'source': data['source'],
-                    'created_by': data.get('created_by') or '',
-                    'operator_email': data.get('operator_email') or '',
-                    'based_on_id': data.get('based_on_id'),
-                    'zone_svs': data['zone_svs'],
-                    'belt_hz': Decimal(str(data['belt_hz'])),
-                    'profile': profile,
-                },
-            )
+            version, created = store_version(data)
             result.new += created
             seen.append(version.pk)
 
@@ -125,6 +107,38 @@ def sync_profiles(client=None):
         state.save()
 
     return result
+
+
+def store_version(data):
+    """(SettingsVersion, created) for a settings version as Register gives it (with its
+    paste profile). Check it with version_problem() first. A version never changes, so one
+    that the cache has is not changed."""
+    profile = _save_profile(data['profile'])
+    return SettingsVersion.objects.get_or_create(
+        register_id=data['id'],
+        defaults={
+            'settings_id': data['settings_id'],
+            'name': data['name'],
+            'oven_type_id': data['oven_type_id'],
+            'version': data['version'],
+            'created_dt': parse_datetime(data['created_dt']),
+            'notes': data.get('notes') or '',
+            'source': data['source'],
+            'created_by': data.get('created_by') or '',
+            'operator_email': data.get('operator_email') or '',
+            'based_on_id': data.get('based_on_id'),
+            'zone_svs': data['zone_svs'],
+            'belt_hz': Decimal(str(data['belt_hz'])),
+            'profile': profile,
+        },
+    )
+
+
+def version_problem(data, oven):
+    """Why a version from Register cannot run on this oven (an OvenInfo), or None."""
+    return _version_problem(data, {'oven_type_id': oven.oven_type_id, 'zone_count': oven.zone_count,
+                                   'sv_max': oven.sv_max, 'belt_hz_min': oven.belt_hz_min,
+                                   'belt_hz_max': oven.belt_hz_max})
 
 
 def _record_error(state, message):

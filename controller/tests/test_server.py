@@ -507,6 +507,16 @@ class TestPortLost(unittest.TestCase):
             log.row("ready", "Z1", (1, 2, 3))
         self.assertEqual(err.getvalue().count("SESSION LOG STOPPED"), 1)
 
+    def test_profile_paste_id(self):
+        from oven.profile import Profile
+        p = Profile.parse(profile(z3=40) | {"paste_id": 2, "source": "draft:7", "version": "3",
+                                            "draft": True})
+        self.assertEqual(p.as_dict()["paste_id"], 2)
+        self.assertIsNone(Profile.parse(profile(z3=40)).as_dict()["paste_id"])
+        for bad in ("2", 0, 2.0, True):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                Profile.parse(profile(z3=40) | {"paste_id": bad})
+
     def test_record_not_written_is_not_an_error(self):
         import contextlib
         import io

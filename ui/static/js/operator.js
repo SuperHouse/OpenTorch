@@ -121,6 +121,8 @@
         renderBelt(st);
         renderMenu(st);
         renderChartState();
+        // The Tune page (tune.js) adds to the page after each render.
+        document.dispatchEvent(new CustomEvent('op:render', {detail: {state: state, status: st, lost: lost, selected: selected}}));
     }
 
     function hottest(st) {
@@ -192,9 +194,12 @@
         action.dataset.mode = mode;
         action.classList.toggle('dark', mode !== 'start');
         var title = $('op-action-title'), sub = $('op-action-sub');
+        // The Tune page starts its draft, not the chosen profile.
+        var startable = cfg.start ? cfg.start.ok : !!cfg.chosen;
         if (mode === 'start') {
             title.innerHTML = '<i class="bi bi-play-fill" aria-hidden="true"></i>Start heating';
-            sub.textContent = !cfg.chosen ? 'Choose a profile first.'
+            sub.textContent = cfg.start ? cfg.start.text
+                : !cfg.chosen ? 'Choose a profile first.'
                 : state === 'COOLING' ? 'Starts a new session with this profile.'
                 : 'The belt starts first, then the heaters.';
         } else if (mode === 'stop') {
@@ -205,7 +210,7 @@
             sub.textContent = 'Start stays locked until the fault is acknowledged.';
         }
         // Stop is never disabled, not even while another request is on its way.
-        action.disabled = mode !== 'stop' && (busy || (mode === 'start' && !cfg.chosen));
+        action.disabled = mode !== 'stop' && (busy || (mode === 'start' && !startable));
     }
 
     // The card as the server drew it for the chosen profile: put back when the session
@@ -217,6 +222,7 @@
     });
 
     function renderProfile(state, st) {
+        if (!$('op-profile')) return;           // the Tune page has its draft card instead
         var running = st && st.heating && st.profile;
         var chosenRuns = running && cfg.chosen && st.profile.source === 'register'
             && st.profile.version === String(cfg.chosen.registerId);
@@ -321,7 +327,7 @@
 
     $('op-action').addEventListener('click', function () {
         var mode = this.dataset.mode;
-        var url = {start: URLS.start, stop: URLS.stop, reset: URLS.reset}[mode];
+        var url = {start: cfg.start ? cfg.start.url : URLS.start, stop: URLS.stop, reset: URLS.reset}[mode];
         if (!url) return;
         busy = true;
         $('op-error').hidden = true;
@@ -382,6 +388,7 @@
             selected = selected === tile.dataset.zone ? null : tile.dataset.zone;
             renderZones(lost ? 'LOST' : (status ? status.state : ''), status);
             styleChart();
+            document.dispatchEvent(new CustomEvent('op:select', {detail: {selected: selected}}));
         });
     });
 
@@ -616,6 +623,14 @@
     }
 
     // ------------------------------------------------------------------ start
+
+    // For tune.js
+    window.OP = {
+        post: post, showError: showError, clock: clock, esc: esc,
+        update: function (st) { lost = false; update(st); },
+        render: function () { render(); },
+        status: function () { return lost ? null : status; }
+    };
 
     if (status) update(status); else render();
     connect();

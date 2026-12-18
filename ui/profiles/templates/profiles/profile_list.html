@@ -74,10 +74,35 @@
                     </div>
                 {% endif %}
                 <div class="card-footer small text-body-secondary">
-                    Profiles are edited in Register. The oven gets only SAVED versions, and only those
+                    Profiles are edited in Register, or tuned on the oven ("Tune"). The oven gets only SAVED versions, and only those
                     for {% if oven %}the {{ oven.oven_type_name }}{% else %}its type of oven{% endif %}.
                 </div>
             </div>
+
+            {% if drafts %}
+                <div class="card mb-3" id="drafts">
+                    <div class="card-header fw-semibold">Drafts on this oven</div>
+                    <div class="list-group list-group-flush">
+                        {% for d in drafts %}
+                            <a href="{% url 'tuning:page' d.pk %}" class="list-group-item list-group-item-action">
+                                <div class="d-flex justify-content-between gap-2">
+                                    <div class="fw-semibold text-truncate">{{ d.title }}</div>
+                                    {% if d.state == 'OPEN' %}
+                                        <span class="badge text-bg-primary">Rev {{ d.revision }}</span>
+                                    {% elif d.upload_state == 'REFUSED' %}
+                                        <span class="badge text-bg-danger">Refused by Register</span>
+                                    {% else %}
+                                        <span class="badge text-bg-warning">Not yet in Register</span>
+                                    {% endif %}
+                                </div>
+                                <div class="small text-body-secondary text-truncate">
+                                    {{ d.profile.name }} · {{ d.belt_hz }} Hz · changed {{ d.changed_dt|date:"j-M-Y H:i" }}
+                                </div>
+                            </a>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
         </div>
 
         {% if selected %}
@@ -153,6 +178,14 @@
                             <span class="badge text-bg-secondary fs-6">In use</span>
                         {% elif heating %}
                             <span class="small text-body-secondary">Not while heating</span>
+                        {% endif %}
+                        {% if open_draft %}
+                            <a href="{% url 'tuning:page' open_draft.pk %}" class="btn btn-outline-primary btn-touch">Continue tuning (rev {{ open_draft.revision }})</a>
+                        {% else %}
+                            <form method="post" action="{% url 'tuning:new' selected.pk %}">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-outline-primary btn-touch">Tune</button>
+                            </form>
                         {% endif %}
                         {% if selected != chosen %}
                             <form method="post" action="{% url 'profiles:use' selected.pk %}">

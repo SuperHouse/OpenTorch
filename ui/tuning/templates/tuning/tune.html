@@ -1,0 +1,126 @@
+{% extends "operator_view/operator.html" %}
+{% load static %}
+
+{% block title %}
+    OpenTorch: Tune {{ draft.name }}
+{% endblock title %}
+
+{% block page_head %}
+    <link rel="stylesheet" href="{% static 'css/tune.css' %}">
+{% endblock page_head %}
+
+{% block left_profile %}
+<section class="op-card" id="tune-card">
+    <div class="op-card-head">
+        <span class="op-label">Draft</span>
+        <span class="tune-chip tune-chip-{{ draft.state|lower }}" id="tune-state">
+            {% if draft.state == 'OPEN' %}Rev {{ draft.revision }}
+            {% elif draft.state == 'DISCARDED' %}Discarded
+            {% elif draft.upload_state == 'UPLOADED' %}In Register
+            {% elif draft.upload_state == 'REFUSED' %}Refused by Register
+            {% else %}Not yet in Register{% endif %}
+        </span>
+    </div>
+    <div class="op-profile-name">{{ draft.profile.name }}</div>
+    <div class="op-strong">{{ draft.title }}</div>
+    <div class="op-small" id="tune-line">Belt {{ draft.belt_hz }} Hz · zone SVs {{ draft.sv_range }}</div>
+
+    {% for m in messages %}
+        <div class="tune-msg tune-msg-{{ m.level_tag }}" role="status">{{ m }}</div>
+    {% endfor %}
+
+    {% if draft.state == 'OPEN' %}
+        <div class="tune-steppers">
+            <div class="op-card-head">
+                <span class="op-label" id="tune-zone-label">Zone</span>
+                <span class="op-small" id="tune-zone-value">Tap a zone</span>
+            </div>
+            <div class="tune-step-row" role="group" aria-labelledby="tune-zone-label">
+                <button type="button" class="op-btn op-btn-outline" data-sv-step="-5" disabled>−5</button>
+                <button type="button" class="op-btn op-btn-outline" data-sv-step="-1" disabled>−1</button>
+                <button type="button" class="op-btn op-btn-outline" data-sv-step="1" disabled>+1</button>
+                <button type="button" class="op-btn op-btn-outline" data-sv-step="5" disabled>+5</button>
+            </div>
+            <div class="op-card-head">
+                <span class="op-label" id="tune-belt-label">Belt</span>
+                <span class="op-small" id="tune-belt-value">{{ draft.belt_hz }} Hz</span>
+            </div>
+            <div class="tune-step-row tune-step-row-2" role="group" aria-labelledby="tune-belt-label">
+                <button type="button" class="op-btn op-btn-outline" data-hz-step="-0.1">−0.1 Hz</button>
+                <button type="button" class="op-btn op-btn-outline" data-hz-step="0.1">+0.1 Hz</button>
+            </div>
+        </div>
+    {% elif draft.state == 'SAVED' %}
+        <p class="op-small tune-saved">
+            Saved by {{ draft.saved_by }}, {{ draft.saved_dt|date:"j-M-Y H:i" }}.
+            {% if draft.saved_version %}In Register as {{ draft.saved_version.name }} v{{ draft.saved_version.version }}.
+            {% elif draft.upload_state == 'REFUSED' %}Register refused it: {{ draft.last_error }}
+            {% else %}It goes to Register with the next upload{% if draft.last_error %} ({{ draft.last_error }}){% endif %}.{% endif %}
+        </p>
+        {% if draft.upload_state == 'REFUSED' %}
+            <form method="post" action="{% url 'tuning:try_again' draft.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="op-btn op-btn-outline tune-wide">Try again</button>
+            </form>
+        {% endif %}
+    {% endif %}
+
+    <div class="tune-revs">
+        <div class="op-card-head">
+            <span class="op-label">Revisions</span>
+            <span class="op-small">{{ revision_count }} in all</span>
+        </div>
+        <ol class="tune-rev-list">
+            {% for r in revisions %}
+                <li><b>Rev {{ r.number }}</b> <span class="op-small">{{ r.made_dt|date:"H:i" }}, {{ r.made_by }}{% if r.session_log %}, during a session{% endif %}</span><br>{{ r.changes }}</li>
+            {% endfor %}
+        </ol>
+    </div>
+
+    {% if draft.state == 'OPEN' %}
+        <div class="tune-buttons">
+            <button type="button" class="op-btn op-btn-dark" id="tune-save-btn">Save as version</button>
+            <form method="post" action="{% url 'tuning:discard' draft.pk %}" id="tune-discard-form">
+                {% csrf_token %}
+                <button type="submit" class="op-btn op-btn-outline" id="tune-discard-btn">Discard</button>
+            </form>
+        </div>
+    {% endif %}
+    <a href="{% url 'profiles:list' %}" class="op-btn op-btn-outline op-change">Profiles</a>
+</section>
+
+{% if draft.state == 'OPEN' %}
+    <div class="op-dialog-scrim" id="tune-save-dialog" hidden>
+        <form class="op-dialog" method="post" action="{% url 'tuning:save' draft.pk %}" aria-labelledby="tune-save-title">
+            {% csrf_token %}
+            <h2 id="tune-save-title">Save rev {{ draft.revision }} as a version?</h2>
+            <p>It goes to Register as the next version of <b>{{ draft.name }}</b>. If Register has a newer
+               version, it is saved as a new set. After this the draft cannot be changed.</p>
+            <label class="op-label" for="tune-notes">Notes</label>
+            <textarea name="notes" id="tune-notes" rows="3" class="tune-notes" placeholder="What the probe pass showed"></textarea>
+            <div class="op-dialog-buttons">
+                <button type="button" class="op-btn op-btn-outline" id="tune-save-cancel">Cancel</button>
+                <button type="submit" class="op-btn op-btn-dark">Save</button>
+            </div>
+        </form>
+    </div>
+{% endif %}
+{% endblock left_profile %}
+
+{% block after_main %}
+{% if draft.state == 'OPEN' %}
+<div class="tune-bar" id="tune-bar" hidden>
+    <div class="tune-bar-text">
+        <b id="tune-bar-count"></b>
+        <span id="tune-bar-list"></span>
+        <span class="op-small" id="tune-bar-when"></span>
+    </div>
+    <button type="button" class="op-btn op-btn-outline" id="tune-undo">Undo changes</button>
+    <button type="button" class="op-btn op-btn-dark" id="tune-apply">Apply as rev {{ draft.revision|add:1 }}</button>
+</div>
+{% endif %}
+{% endblock after_main %}
+
+{% block page_scripts %}
+    <script src="{% static 'js/tune.js' %}"></script>
+{% endblock page_scripts %}

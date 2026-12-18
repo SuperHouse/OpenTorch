@@ -42,6 +42,7 @@ def profile_for_start(version):
         'source': 'register',
         'version': str(version.register_id),
         'draft': False,
+        'paste_id': version.profile.register_id,
     }
 
 
@@ -62,8 +63,8 @@ def _chosen_profile_context(version):
     }
 
 
-@login_required
-def operator_view(request):
+def page_context(request):
+    """The context of the dashboard, also used by the Tune page (tuning/views.py)."""
     device_settings = DeviceSettings.get_solo()
     sync_state = SyncState.get_solo()
     chosen = ChosenProfile.current()
@@ -78,13 +79,18 @@ def operator_view(request):
         'chimes': {'ready': device_settings.ready_chime, 'fault': device_settings.fault_chime},
         'user': _user_name(request.user),
     }
-    return render(request, 'operator_view/operator.html', {
+    return {
         'config': config,
         'tiles': zone_tiles(),
         'chosen': chosen,
         'register_ok': not sync_state.last_error,
         'register_error': sync_state.last_error,
-    })
+    }
+
+
+@login_required
+def operator_view(request):
+    return render(request, 'operator_view/operator.html', page_context(request))
 
 
 @login_required

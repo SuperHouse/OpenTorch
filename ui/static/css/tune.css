@@ -1,0 +1,104 @@
+/* The Tune page (tuning/tune.html): the dashboard with the draft card and the change bar.
+   Waiting changes are purple; buttons never use a state colour. */
+.op { --tune-pending: #7c3aed; }
+
+.tune-chip {
+    font-size: 13px;
+    font-weight: 600;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--op-track);
+    color: var(--op-heading);
+}
+.tune-chip-open { background: #ede9fe; color: #5b21b6; }
+
+.tune-msg {
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    font-size: 14px;
+    background: var(--op-track);
+}
+.tune-msg-error { background: #fee2e2; color: #991b1b; }
+.tune-msg-success { background: #dcfce7; color: #166534; }
+
+.tune-steppers, .tune-revs {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--op-border);
+}
+
+.tune-step-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin: 4px 0 8px;
+}
+.tune-step-row-2 { grid-template-columns: repeat(2, 1fr); }
+.tune-step-row .op-btn { padding: 0 4px; }
+.tune-step-row .op-btn:disabled { opacity: 0.45; }
+
+.tune-rev-list {
+    list-style: none;
+    margin: 4px 0 0;
+    padding: 0;
+    font-size: 14px;
+    max-height: 160px;
+    overflow-y: auto;
+}
+.tune-rev-list li + li { margin-top: 6px; }
+
+.tune-buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 10px;
+}
+.tune-buttons form, .tune-buttons .op-btn, .tune-wide { width: 100%; }
+.tune-saved { margin-top: 8px; }
+
+.tune-notes {
+    width: 100%;
+    font-size: 16px;
+    border: 1px solid var(--op-btn-border);
+    border-radius: 8px;
+    padding: 8px;
+    margin: 4px 0 8px;
+}
+
+/* A zone with a waiting change */
+.op-tile.tune-pending {
+    border: 2px dashed var(--tune-pending);
+}
+.op-tile.tune-pending [data-sv] {
+    color: var(--tune-pending);
+    font-weight: 700;
+}
+
+/* The change bar, at the foot of the page while changes wait */
+.tune-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    background: var(--op-card);
+    border-top: 3px solid var(--tune-pending);
+    box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.12);
+}
+.tune-bar[hidden] { display: none; }
+.tune-bar-text {
+    flex: 1;
+    min-width: 0;
+    font-size: 15px;
+    overflow-wrap: anywhere;
+}
+.tune-bar-text b { color: var(--tune-pending); margin-right: 6px; }
+.tune-bar-text .op-small { display: block; }
+
+@media (max-width: 640px) {
+    .tune-bar { flex-wrap: wrap; }
+    .tune-bar-text { flex-basis: 100%; }
+}

@@ -9,6 +9,7 @@ from django.views.decorators.http import require_POST
 from core.models import DeviceSettings
 
 from operator_view import supervisor
+from tuning.models import Draft
 
 from .models import ChosenProfile, OvenInfo, SettingsVersion, SyncState
 from .sync import SyncError, sync_profiles
@@ -16,8 +17,8 @@ from .sync import SyncError, sync_profiles
 
 @login_required
 def profile_list(request):
-    """The synced profiles on the left, the selected one (`?v=<pk>`) on the right. "Use this
-    profile" and "Tune" come with the operator view and tuning."""
+    """The synced profiles on the left, the selected one (`?v=<pk>`) on the right. The drafts that are
+    open, or saved and not yet in Register, are listed under the profiles."""
     versions = list(SettingsVersion.objects.filter(listed=True).select_related('profile'))
     selected = None
     wanted = request.GET.get('v', '')
@@ -36,8 +37,12 @@ def profile_list(request):
         'device_tz': _device_tz(device_settings),
         'chosen': ChosenProfile.current(),
         'heating': supervisor.is_heating(),
+        'drafts': list(Draft.objects.exclude(state=Draft.State.DISCARDED)
+                       .exclude(upload_state=Draft.Upload.UPLOADED).select_related('profile')),
     }
     if selected:
+        context['open_draft'] = next((d for d in context['drafts']
+                                      if d.based_on_id == selected.pk and d.state == Draft.State.OPEN), None)
         profile = selected.profile
         context['points'] = profile.labelled_points()
         context['chart_data'] = {

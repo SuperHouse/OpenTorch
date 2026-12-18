@@ -93,6 +93,7 @@ Written 2026-12-16. Tested on the simulator, **not yet on the oven**. Try it wit
 - **Only one program can open the port.** It is locked, also for `probe.py`, `phase1.py` and `ovenctl.py --port`.
 - **An unplugged adapter** is a comms-loss fault while heating. The service opens the port again by itself when the adapter is back.
 - Each session has its own log, `logs/session-<date>-<time>.csv`, from the start request to the end of the cool-down. **Beside it is the session record,** `session-<date>-<time>.json` (since 2026-12-18): the session's `uuid` (Register's `session_uuid`), the profile, who started it and from where (`KIOSK`, `LAN` or `CLI`, the `from` field of `start`), the heat-on time, READY, heat-off and each change as `elapsed_s` of the log, how it ended, and `log_closed`. The UI's session history and its uploads to Register read it. The fields are listed in `oven/sessionrecord.py`.
+- **A profile in `start`** can carry `paste_id` (since 2026-12-18): the Register id of its paste profile. The UI sends it, so that a session of a draft can be uploaded to Register; `ovenctl.py` does not. See `oven/profile.py`.
 - The socket is `$OPENTORCH_SOCKET`, else `/run/opentorch/supervisor.sock` if that folder exists (the Pi), else `~/.opentorch/supervisor.sock`.
 - The limits and the timeout can be set in a TOML file (`--config`, see `opentorchd.py --help`). A wrong key is an error.
 

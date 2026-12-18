@@ -3,7 +3,7 @@
 The browser UI of the OpenTorch reflow oven controller: a Django project, built like
 testomatic-ui, and a satellite of SuperHouse Register. Operators log in with their Register
 accounts. It has the operator view (the Dashboard), the paste profiles synced from Register,
-and the session history with the uploads to Register. Later steps add tuning.
+the session history with the uploads to Register, and tuning on the oven.
 
 The UI does not touch the serial port. The supervisor (`opentorchd`, in `../controller/`) owns
 the port, and the UI talks to it only through `controller/oven/client.py`. The design is
@@ -11,8 +11,8 @@ in `../replacement-plan.md` ("UI design", "Screens" and "Register integration").
 
 ## Status (2026-12-18)
 
-Phase 4, steps 1 to 4: the skeleton, the profile sync from Register, the operator view, and
-the session history with the uploads to Register.
+Phase 4, steps 1 to 5: the skeleton, the profile sync from Register, the operator view, the
+session history with the uploads to Register, and tuning.
 
 - The Testomatic layout: sidebar, top bar with the operator's name and avatar, footer with the
   version, and the login page.
@@ -23,6 +23,8 @@ the session history with the uploads to Register.
 - The Profiles page and the sync from Register (see "Profiles" below).
 - The operator view at `/` (see "Operator view" below).
 - The Session history page and the upload queue (see "Session history" below).
+- Tuning: drafts, revisions, changes during a session, and "Save as version" to Register
+  (see "Tuning" below).
 - All front-end files are kept in `static/vendor/` (no CDN). See its README.
 
 ## Set-up on a development Mac
@@ -145,8 +147,10 @@ with markers, a link to its CSV log, and its upload state.
 - A session is uploaded when it has ended **and** its log is closed (after the cool-down), with
   the log file. Register knows it by the `session_uuid` that opentorchd made at the start, so
   a second upload of the same session does no harm.
-- Only sessions with settings from Register are uploaded. A session from
-  `ovenctl.py heat --sv` or a TOML file is "Local only" until tuning comes (step 5).
+- Sessions with settings from Register, and sessions of a draft, are uploaded. A session
+  from `ovenctl.py heat --sv` or a TOML file has no paste profile in Register: "Local only".
+- **Saved drafts go first** in each upload round (see "Tuning"), because Register must have a
+  version before a session can name it.
 - **Run it from a timer, every minute:** `.venv/bin/python manage.py upload_sessions`. The
   systemd units come in Phase 5. "Upload now" on the page does the same at once.
 - No answer, or an error such as 401, 403 or 500: the session waits 1, 2, 5, 10, 30 and then
@@ -155,6 +159,40 @@ with markers, a link to its CSV log, and its upload state.
   button for when the cause is fixed.
 - Nothing is deleted from the oven after an upload.
 - Probe passes are not uploaded yet: they come with the probe calibration screen.
+
+## Tuning
+
+The UI names the session history "Logs" and the operator view "Dashboard"; the code and these
+notes keep the older names.
+
+"Tune" on the Profiles page makes a **draft**: a copy of the selected settings version, kept in
+the UI database on the oven only (`tuning/`). If the version already has an open draft, "Tune"
+becomes "Continue tuning". Anyone who can log in may tune. The open drafts, and the saved ones
+that are not yet in Register, are listed under the profiles.
+
+The Tune page (`/tune/<id>/`) is the dashboard with the draft card in place of the profile card:
+
+- **Tap a zone, then −5, −1, +1 or +5** to change its SV; −0.1 Hz and +0.1 Hz change the belt.
+  A waiting change is purple on its tile and in the bar at the foot of the page. "Undo
+  changes" drops them; **"Apply as rev N"** makes them a new revision.
+- **Start heating** runs the draft (rev N). opentorchd gets it as a draft profile
+  (`source` `draft:<id>`, `version` = the revision, `paste_id` = the paste profile's Register
+  id).
+- **During a session of this draft, "Apply" changes the oven at once** through opentorchd's
+  `set` (safety rule 12). The supervisor checks each change; if it refuses one, there is no new
+  revision, and the page shows why. A zone cannot be turned on or off during a session. The
+  revision list marks the revisions made during a session.
+- **Save as version** (with notes) ends the draft and queues it for Register. It goes with the
+  next upload round (`manage.py upload_sessions` or "Upload now" on the Logs page) to
+  `POST reflow/settings/`, as the next version of its set.
+  - 409 (Register has a newer version of the set, or the name is in use): it goes again at
+    once as a new set, "Name (oven, 18 Dec)", then "… 2", "… 3".
+  - 404 (the set was deleted in Register): a new set, not based on a version.
+  - 400 or 422: refused, with Register's message and "Try again" on the Tune page.
+  - No answer: the same retries as for sessions.
+  - Register's answer, the new version, goes into the profile list at once. The older
+    versions of its set leave the list, and if the set was "In use", the new version is.
+- **Discard** ends an open draft. It is refused while the draft's session runs.
 
 ## Tests
 

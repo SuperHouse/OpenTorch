@@ -308,10 +308,11 @@ class Service:
         self.sup.run_belt(hz)
 
     def _finish(self, reason, text):
-        was_heating = self.sup.heating
-        self.sup.stop(text)
-        if was_heating:
+        # The session is marked ended first: the state change inside stop() publishes a
+        # status, and it must not show a stopped session without its end reason.
+        if self.sup.heating:
             self._session_ended(reason, text)
+        self.sup.stop(text)
 
     # ------------------------------------------------------ events and logs
 
