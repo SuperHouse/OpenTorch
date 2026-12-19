@@ -1,7 +1,13 @@
 #!/bin/sh
 # Install or update OpenTorch on the Raspberry Pi at the oven (deploy/README.md).
 #
-#   sudo /opt/opentorch/deploy/install.sh
+#   sudo /opt/opentorch/deploy/install.sh [--test-device] [--simulated]
+#
+#   --test-device  a test computer, not the one at the oven: the data may be on the root
+#                  filesystem (no data SSD), and a new ui.env has uploads to Register off.
+#   --simulated    opentorchd runs the simulated oven, not the serial port. Its sessions are
+#                  never uploaded to Register. Without this option, an earlier --simulated is
+#                  undone.
 #
 # Run it from the git clone at /opt/opentorch, with the overlay (read-only root) off. It can be
 # run again after each `git pull`: it keeps the configuration files and the data, and it
@@ -11,6 +17,16 @@ set -eu
 OPT=/opt/opentorch
 DATA=/var/lib/opentorch
 UNITS="opentorchd.service opentorch-ui.service opentorch-sync.service opentorch-sync.timer opentorch-upload.service opentorch-upload.timer"
+
+TEST_DEVICE=no
+SIMULATED=no
+for arg in "$@"; do
+    case "$arg" in
+        --test-device) TEST_DEVICE=yes ;;
+        --simulated) SIMULATED=yes ;;
+        *) echo "install.sh: unknown option $arg" >&2; exit 2 ;;
+    esac
+done
 
 say() { printf '\n== %s\n' "$*"; }
 die() { printf '\ninstall.sh: %s\n' "$*" >&2; exit 1; }
@@ -22,9 +38,9 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 if [ "$(findmnt -n -o FSTYPE /)" = "overlay" ]; then
     die "the overlay (read-only root) is on, so the install would be lost at the next boot. Turn it off first (deploy/README.md, \"Update\")"
 fi
-if ! mountpoint -q "$DATA" 2>/dev/null; then
-    printf '\nWARNING: %s is not a mount point. With the overlay on, data on the root\n' "$DATA"
-    printf 'filesystem is lost at each boot. See "Data partition" in deploy/README.md.\n'
+if [ "$TEST_DEVICE" = no ]; then
+    mountpoint -q "$DATA" 2>/dev/null ||
+        die "$DATA is not mounted. Mount the data SSD first (deploy/README.md, \"2. Data SSD\")"
 fi
 
 # A restart of opentorchd sends heat-off. Never do that during a session or its cool-down.
@@ -76,7 +92,10 @@ fi
 if [ ! -e "$DATA/ui.env" ]; then
     key=$(python3 -c 'import secrets; print(secrets.token_urlsafe(50))')
     host=$(hostname)
-    sed -e "s|@SECRET_KEY@|$key|" -e "s|@HOSTNAME@|$host|g" "$OPT/deploy/ui.env.template" > "$DATA/ui.env.new"
+    uploads=on
+    [ "$TEST_DEVICE" = yes ] && uploads=off
+    sed -e "s|@SECRET_KEY@|$key|" -e "s|@HOSTNAME@|$host|g" -e "s|@UPLOADS@|$uploads|" \
+        "$OPT/deploy/ui.env.template" > "$DATA/ui.env.new"
     chown root:opentorch-ui "$DATA/ui.env.new"
     chmod 0640 "$DATA/ui.env.new"
     mv "$DATA/ui.env.new" "$DATA/ui.env"
@@ -102,12 +121,25 @@ install -m 0755 "$OPT/deploy/opentorch-manage" /usr/local/bin/opentorch-manage
 for u in $UNITS; do
     install -m 0644 "$OPT/deploy/systemd/$u" "/etc/systemd/system/$u"
 done
+# The simulated oven: a drop-in that replaces the start command (removed without --simulated).
+dropin=/etc/systemd/system/opentorchd.service.d
+if [ "$SIMULATED" = yes ]; then
+    install -d "$dropin"
+    install -m 0644 "$OPT/deploy/systemd/opentorchd-simulated.conf" "$dropin/simulated.conf"
+    echo "opentorchd runs the SIMULATED oven"
+else
+    rm -f "$dropin/simulated.conf"
+fi
 systemctl daemon-reload
 /usr/local/bin/opentorch-manage migrate --noinput
 /usr/local/bin/opentorch-manage check
 systemctl enable opentorchd.service opentorch-ui.service opentorch-sync.timer opentorch-upload.timer
 systemctl restart opentorchd.service opentorch-ui.service
 systemctl restart opentorch-sync.timer opentorch-upload.timer
+
+if [ "$TEST_DEVICE" = yes ] && ! grep -qx 'OPENTORCH_UPLOADS=off' "$DATA/ui.env"; then
+    printf '\nWARNING: uploads to Register are on in %s on this test device.\n' "$DATA/ui.env"
+fi
 
 say "Done"
 systemctl --no-pager --lines=0 status opentorchd.service opentorch-ui.service || true

@@ -27,7 +27,7 @@ from pathlib import Path
 from oven import protocol as pr
 from oven.bus import Bus, BusError
 from oven.client import default_socket
-from oven.server import Service, SocketServer
+from oven.server import SIMULATED, Service, SocketServer
 from oven.supervisor import Limits, Supervisor
 
 KEYS = {"port": str, "socket": str, "log_dir": str, "ui_timeout_s": (int, float), "limits": dict}
@@ -78,7 +78,7 @@ def main():
         ap.error("--ui-timeout must be above 0")
     if args.fake:
         from tests.fake_oven import simulated_oven as factory
-        port = "simulated oven"
+        port = SIMULATED
     elif port:
         import serial
         factory = serial.Serial

@@ -2,6 +2,9 @@
 # Its settings are in /var/lib/opentorch/ui.env. It only talks to opentorchd through the socket:
 # a stop or a crash of this service has no effect on a session (safety rule 11 still applies).
 [Unit]
+# The data SSD. Without it the service does not start (data written to the read-only root
+# would be lost at the next boot).
+RequiresMountsFor=/var/lib/opentorch
 Description=OpenTorch UI (opentorch-ui)
 Documentation=file:/opt/opentorch/ui/README.md
 After=network.target opentorchd.service

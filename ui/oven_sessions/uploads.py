@@ -15,6 +15,7 @@ import json
 from dataclasses import dataclass, field
 from datetime import timedelta
 
+from django.conf import settings
 from django.utils import timezone
 
 from register_satellite.client import RegisterAPIError, RegisterClient
@@ -59,9 +60,12 @@ def scan(status=_ASK):
 
 def local_only_reason(session):
     """Why the session is not uploaded, or '' if it is. Uploaded: settings from Register, and
-    drafts (they have the paste profile's Register id). Not uploaded: a session from
-    `ovenctl.py heat`, which has no paste profile in Register to belong to."""
+    drafts (they have the paste profile's Register id). Not uploaded: a session of the
+    simulated oven, and a session from `ovenctl.py heat`, which has no paste profile in
+    Register to belong to."""
     profile = session.profile
+    if session.data.get('simulated'):
+        return 'It ran on the simulated oven.'
     if is_draft(profile):
         return '' if profile.get('paste_id') else 'This draft session has no paste profile.'
     if profile.get('source') != 'register' or not str(profile.get('version', '')).isdigit():
@@ -148,10 +152,14 @@ class Result:
 
 def upload_waiting(client=None, now_too=False, status=_ASK):
     """Scan, then send each waiting session whose time has come (with now_too: every waiting
-    session). Stops at the first network error: the others would fail the same way."""
+    session). Stops at the first network error: the others would fail the same way.
+    With OPENTORCH_UPLOADS off (a test device), nothing is sent: everything stays waiting."""
     scan(status=status)
-    client = client or RegisterClient.from_settings()
     result = Result()
+    if not settings.OPENTORCH_UPLOADS:
+        result.error = 'uploads are off on this device'
+        return result
+    client = client or RegisterClient.from_settings()
     # Settings first: Register wants a version before the sessions that name it.
     for draft in settings_uploads.waiting(now_too):
         ok = settings_uploads.send(draft, client)

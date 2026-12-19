@@ -46,6 +46,9 @@ OPENTORCH_SOCKET = os.environ.get('OPENTORCH_SOCKET', '')
 # (the touchscreen; Chromium in kiosk mode has no keyboard of its own), 'always' (to try it on
 # a Mac), or 'never'.
 OPENTORCH_KEYBOARD = os.environ.get('OPENTORCH_KEYBOARD', 'kiosk')
+# Uploads to Register (sessions, probe passes, saved drafts). Set it to off on a test device,
+# so that nothing from it reaches the live Register; profile sync and login still work.
+OPENTORCH_UPLOADS = os.environ.get('OPENTORCH_UPLOADS', 'on').lower() not in ('off', 'false', '0', 'no')
 # Where opentorchd writes the session logs, for the chart history (its default: controller/logs).
 OPENTORCH_LOG_DIR = Path(os.environ.get('OPENTORCH_LOG_DIR', '') or CONTROLLER_DIR / 'logs')
 

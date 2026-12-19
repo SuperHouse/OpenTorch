@@ -166,6 +166,17 @@ class TestService(ServiceCase):
         self.assertEqual(self.record(st2)["from"], "CLI")
         self.client.request("stop")
 
+    def test_simulated_oven_marks_the_record(self):
+        from oven.server import SIMULATED
+        self.start_service()
+        st = self.client.request("start", profile=profile(z3=40))["status"]
+        self.assertFalse(self.record(st)["simulated"])
+        self.client.request("stop")
+        self.sup.bus.port_name = SIMULATED                  # as opentorchd.py --fake
+        st = self.client.request("start", profile=profile(z3=40))["status"]
+        self.assertTrue(self.record(st)["simulated"])
+        self.client.request("stop")
+
     def test_refused_start_keeps_the_last_session(self):
         self.start_service()
         st = self.client.request("start", profile=profile(z3=40))["status"]

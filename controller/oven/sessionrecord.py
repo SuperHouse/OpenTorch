@@ -22,6 +22,9 @@ Fields (FORMAT 1):
   misses        bus misses during the session
   changes       [{at_s, user, version, setpoints, belt_hz}], rule 12 changes
   log_closed    true when the log has ended (after the cool-down)
+  simulated     true when opentorchd ran with the simulated oven (--fake): the UI never
+                uploads such a session to Register. Missing in records from before
+                2026-12-18: false.
 
 A record with log_closed false whose session is not the one opentorchd has now
 was cut short: opentorchd was killed, or the computer stopped.
@@ -38,7 +41,7 @@ FROM = ("KIOSK", "LAN", "CLI")
 
 
 class Record:
-    def __init__(self, log_path, profile, user, started_from):
+    def __init__(self, log_path, profile, user, started_from, simulated=False):
         self.path = log_path.with_suffix(".json")
         self.data = {
             "format": FORMAT, "uuid": str(uuid.uuid4()), "log": log_path.name,
@@ -46,7 +49,7 @@ class Record:
             "from": started_from if started_from in FROM else "CLI",
             "heat_on": None, "heat_on_s": None, "ready_s": None, "heat_off_s": None,
             "end_reason": None, "end_text": None, "misses": 0, "changes": [],
-            "log_closed": False}
+            "log_closed": False, "simulated": bool(simulated)}
 
     @property
     def uuid(self):

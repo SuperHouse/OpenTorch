@@ -172,6 +172,21 @@ class UploadTest(LogDirTestCase):
         self.assertEqual(upload.state, Upload.State.LOCAL)
         self.assertIn('not from Register', upload.last_error)
 
+    def test_uploads_off_sends_nothing(self):
+        write_session(self.dir)
+        client = UploadClient()
+        with override_settings(OPENTORCH_UPLOADS=False):
+            result = uploads.upload_waiting(client=client, now_too=True, status=None)
+        self.assertIn('uploads are off', result.summary())
+        self.assertEqual(Upload.objects.get().state, Upload.State.WAITING)     # still waiting
+        self.assertEqual(client.sent, [])
+
+    def test_simulated_sessions_are_local_only(self):
+        write_session(self.dir, simulated=True)             # settings from Register, but --fake
+        [upload] = uploads.scan(status=None)
+        self.assertEqual(upload.state, Upload.State.LOCAL)
+        self.assertIn('simulated', upload.last_error)
+
     def test_payload(self):
         data = write_session(self.dir, changes=[{'at_s': 603.6, 'user': 'jo@example.com', 'version': '3',
                                                  'setpoints': [181] * 12, 'belt_hz': 6.0}])

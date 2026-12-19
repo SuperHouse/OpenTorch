@@ -170,6 +170,11 @@ with markers, a link to its CSV log, and its upload state.
   oven does not send them again by itself. The page shows Register's message and a "Try again"
   button for when the cause is fixed.
 - Nothing is deleted from the oven after an upload.
+- **A session of the simulated oven** (`opentorchd.py --fake`) is never uploaded: its record
+  says `simulated`, and it is "Local only" (since 2026-12-18).
+- **`OPENTORCH_UPLOADS=off`** in `.env` turns off every upload to Register (sessions, probe
+  passes, saved drafts), for a test device. They wait, and "Upload now" says that uploads are
+  off. Login and the profile sync still use Register.
 - Saved probe passes go with their session (`passes`). A pass saved after its session was
   uploaded goes alone to `POST reflow/sessions/<uuid>/passes/`, with the same retries.
 

@@ -1,5 +1,8 @@
 # Sync the profiles from Register when the interval in Settings is due. Started by its timer.
 [Unit]
+# The data SSD. Without it the service does not start (data written to the read-only root
+# would be lost at the next boot).
+RequiresMountsFor=/var/lib/opentorch
 Description=OpenTorch: profile sync from Register
 After=network-online.target
 Wants=network-online.target

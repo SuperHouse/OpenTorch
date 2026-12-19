@@ -50,6 +50,10 @@ from .sessionlog import Log
 from .sessionrecord import Record
 from .supervisor import Refused, State
 
+# The port name of the simulated oven (opentorchd.py --fake). Its sessions are marked
+# simulated in their records, so that the UI never uploads them to Register.
+SIMULATED = "simulated oven"
+
 CLIENT_SEEN_S = 90          # a client counts as open this long after a heartbeat
 MAX_BACKLOG = 1_000_000     # bytes a slow subscriber may be behind
 MAX_LINE = 65536
@@ -237,7 +241,8 @@ class Service:
         except OSError as e:
             raise Refused(f"the session log cannot be written: {e}") from None
         user = str(request.get("user") or "")
-        record = Record(path, profile, user, request.get("from"))
+        record = Record(path, profile, user, request.get("from"),
+                        simulated=getattr(sup.bus, "port_name", None) == SIMULATED)
         sup.event(f"start requested{f' by {user}' if user else ''}"
                   f" from {record.data['from']}, session {record.uuid}: profile "
                   f"{json.dumps(profile.as_dict(), ensure_ascii=False)}")
