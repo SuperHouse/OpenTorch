@@ -176,18 +176,32 @@
 
     // inputmode="none": no keyboard of the system's own on top of ours (a number field keeps
     // its inputmode, which says that it gets the number pad).
+    function wants(el) {
+        return el && el.matches && el.matches(FIELDS) && el.dataset.osk !== 'off';
+    }
+
+    function open(el) {
+        if (!isNumber(el)) el.inputMode = 'none';
+        show(el);
+    }
+
     document.addEventListener('focusin', function (e) {
-        var el = e.target;
-        if (el.matches && el.matches(FIELDS) && el.dataset.osk !== 'off') {
-            if (!isNumber(el)) el.inputMode = 'none';
-            show(el);
-        }
+        if (wants(e.target)) open(e.target);
     });
+    // A tap on a field opens the keyboard also when the field already has focus, which then
+    // gives no focusin: an autofocus field (the login page's email), or after Hide.
     document.addEventListener('pointerdown', function (e) {
-        if (panel.hidden || panel.contains(e.target)) return;
-        if (e.target.matches && e.target.matches(FIELDS)) return;
-        hide();
+        if (panel.contains(e.target)) return;
+        if (wants(e.target)) {
+            if (panel.hidden || target !== e.target) open(e.target);
+            return;
+        }
+        if (!panel.hidden) hide();
     });
+    // An autofocus field: no system keyboard on it either.
+    if (wants(document.activeElement) && !isNumber(document.activeElement)) {
+        document.activeElement.inputMode = 'none';
+    }
 
     window.OSK = {show: show, hide: hide};
 })();
