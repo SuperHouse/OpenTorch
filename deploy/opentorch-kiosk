@@ -16,8 +16,11 @@ until curl -s -o /dev/null "$URL"; do
 done
 
 # Start Chromium again if it stops.
+# --ozone-platform=wayland: through XWayland the window stayed white on the Pi 5 under labwc
+# (Trixie, 2026-12-21).
 while true; do
     chromium \
+        --ozone-platform=wayland \
         --kiosk "$URL" \
         --user-data-dir="$PROFILE" \
         --force-device-scale-factor="$SCALE" \

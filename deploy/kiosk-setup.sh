@@ -16,7 +16,11 @@ scale=${2:-1.5}
 case "$scale" in *[!0-9.]*|"") echo "scale must be a number, e.g. 1 or 1.5" >&2; exit 2 ;; esac
 home=$(getent passwd "$user" | cut -d: -f6)
 [ -n "$home" ] || { echo "no user $user" >&2; exit 1; }
-command -v chromium >/dev/null || { echo "chromium is not installed: sudo apt install chromium" >&2; exit 1; }
+# Some Raspberry Pi OS images come without Chromium (seen on Trixie with desktop, 2026-12-21).
+if ! command -v chromium >/dev/null; then
+    echo "Installing Chromium"
+    apt-get update -q && apt-get install -y -q chromium
+fi
 
 dir="$home/.config/labwc"
 install -d -o "$user" -g "$user" "$home/.config" "$dir"

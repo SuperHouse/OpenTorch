@@ -107,10 +107,10 @@ fi
 say "Python environments"
 [ -x "$OPT/controller/.venv/bin/python" ] || python3 -m venv "$OPT/controller/.venv"
 "$OPT/controller/.venv/bin/pip" install -q --upgrade pip
-"$OPT/controller/.venv/bin/pip" install -q -r "$OPT/controller/requirements.txt"
+"$OPT/controller/.venv/bin/pip" install --progress-bar off -r "$OPT/controller/requirements.txt"
 [ -x "$OPT/ui/venv/bin/python" ] || python3 -m venv "$OPT/ui/venv"
 "$OPT/ui/venv/bin/pip" install -q --upgrade pip
-"$OPT/ui/venv/bin/pip" install -q -r "$OPT/ui/requirements.txt"
+"$OPT/ui/venv/bin/pip" install --progress-bar off -r "$OPT/ui/requirements.txt"
 # The services cannot write __pycache__ (read-only root), so compile everything now.
 "$OPT/controller/.venv/bin/python" -m compileall -q "$OPT/controller" -x '/\.venv/' || true
 "$OPT/ui/venv/bin/python" -m compileall -q "$OPT/ui" "$OPT/controller" -x '/(\.venv|venv)/' || true
