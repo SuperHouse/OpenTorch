@@ -1,0 +1,260 @@
+/* The pages below the dashboard's top bar (core/base-op.html, issue #5): Profiles, Logs, Probe
+   pass and Settings, in the kiosk look of the dashboard (operator.css). The pages keep their
+   CoreUI markup; here CoreUI's variables take the dashboard's palette (--op-*, which also has
+   the dark mode), and the parts get the dashboard's shapes and touch sizes. */
+
+/* ---- The page under the bar: it scrolls, the bar stays ---- */
+.op-page-main {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 16px;
+}
+
+.op-page-title {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--op-heading);
+    margin: 2px 0 14px;
+}
+
+/* ---- CoreUI in the dashboard's palette ---- */
+.op-page {
+    --cui-body-bg: var(--op-card);
+    --cui-body-color: var(--op-text);
+    --cui-emphasis-color: var(--op-heading);
+    --cui-border-color: var(--op-border);
+    --cui-secondary-color: var(--op-muted);
+    --cui-secondary-bg: var(--op-track);
+    --cui-tertiary-bg: var(--op-track);
+    --cui-link-color: var(--op-sel);
+    --cui-link-hover-color: var(--op-sel);
+    --cui-primary: #321fdb;
+    font-size: 15px;
+}
+
+.op-page .text-body-secondary {
+    color: var(--op-muted) !important;
+}
+
+/* Cards: the dashboard's op-card */
+.op-page .card {
+    --cui-card-bg: var(--op-card);
+    --cui-card-color: var(--op-text);
+    --cui-card-border-color: var(--op-border);
+    --cui-card-border-radius: 8px;
+    --cui-card-inner-border-radius: 7px;
+    --cui-card-cap-bg: transparent;
+    --cui-card-cap-color: var(--op-heading);
+    background-color: var(--op-card);
+    color: var(--op-text);
+    margin-bottom: 16px;
+}
+
+.op-page .card:hover {           /* no lift on hover: nothing to hover on a touchscreen */
+    box-shadow: none;
+    transform: none;
+}
+
+.op-page .card-header {
+    padding: 14px 16px;
+    font-weight: 600;
+    border-bottom-color: var(--op-border);
+}
+
+.op-page .card-body {
+    padding: 14px 16px;
+}
+
+.op-page .card-footer {
+    padding: 10px 16px;
+    background: transparent;
+    border-top-color: var(--op-border);
+}
+
+/* Lists (profiles, sessions): touch-sized rows; the chosen row in the dashboard's selection
+   colour, as a selected zone tile */
+.op-page .list-group {
+    --cui-list-group-bg: var(--op-card);
+    --cui-list-group-color: var(--op-text);
+    --cui-list-group-border-color: var(--op-border);
+    --cui-list-group-action-color: var(--op-text);
+    --cui-list-group-action-hover-color: var(--op-text);
+    --cui-list-group-action-hover-bg: var(--op-track);
+    --cui-list-group-action-active-color: var(--op-text);
+    --cui-list-group-action-active-bg: var(--op-track);
+    --cui-list-group-active-color: #ffffff;
+    --cui-list-group-active-bg: var(--op-sel);
+    --cui-list-group-active-border-color: var(--op-sel);
+}
+
+.op-page .list-group-item {
+    min-height: 56px;
+    padding: 10px 16px;
+}
+
+html[data-theme="dark"] .op-page .list-group-item.active {
+    color: #111827;
+}
+html[data-theme="dark"] .op-page .list-group-item.active .profile-row-sub,
+html[data-theme="dark"] .op-page .list-group-item.active .session-row-sub,
+html[data-theme="dark"] .op-page .list-group-item.active .session-end {
+    color: rgba(17, 24, 39, 0.8);
+}
+html[data-theme="dark"] .op-page .profile-row.active .spark-curve,
+html[data-theme="dark"] .op-page .profile-row.active .spark-liquidus {
+    stroke: #111827;
+}
+
+/* Buttons: the dashboard's op-btn shapes. Primary as the Start button, outline as op-btn-outline.
+   Never a state colour. */
+.op-page .btn {
+    min-height: 52px;
+    border-radius: 8px;
+    font-size: 15px;
+    font-weight: 600;
+    padding-left: 20px;
+    padding-right: 20px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.op-page .btn-sm {
+    min-height: 40px;
+    font-size: 14px;
+    padding-left: 12px;
+    padding-right: 12px;
+}
+
+.op-page .btn-primary {
+    --cui-btn-bg: #321fdb;
+    --cui-btn-border-color: #321fdb;
+    --cui-btn-hover-bg: #2a1ab9;
+    --cui-btn-hover-border-color: #2a1ab9;
+    --cui-btn-active-bg: #2a1ab9;
+    --cui-btn-disabled-bg: #321fdb;
+    --cui-btn-disabled-border-color: #321fdb;
+}
+
+.op-page .btn-outline-secondary,
+.op-page .btn-outline-primary {
+    --cui-btn-color: var(--op-heading);
+    --cui-btn-bg: var(--op-card);
+    --cui-btn-border-color: var(--op-btn-border);
+    --cui-btn-hover-color: var(--op-heading);
+    --cui-btn-hover-bg: var(--op-track);
+    --cui-btn-hover-border-color: var(--op-btn-border);
+    --cui-btn-active-color: var(--op-heading);
+    --cui-btn-active-bg: var(--op-track);
+    --cui-btn-active-border-color: var(--op-btn-border);
+    --cui-btn-disabled-color: var(--op-muted);
+    --cui-btn-disabled-bg: var(--op-card);
+    --cui-btn-disabled-border-color: var(--op-border);
+}
+
+/* The chosen filter of a button group: the dark button of the dashboard (Stop, Acknowledge) */
+.op-page .btn-secondary {
+    --cui-btn-color: var(--op-btn-dark-fg);
+    --cui-btn-bg: var(--op-btn-dark-bg);
+    --cui-btn-border-color: var(--op-btn-dark-bg);
+    --cui-btn-hover-color: var(--op-btn-dark-fg);
+    --cui-btn-hover-bg: var(--op-btn-dark-bg);
+    --cui-btn-hover-border-color: var(--op-btn-dark-bg);
+    --cui-btn-active-color: var(--op-btn-dark-fg);
+    --cui-btn-active-bg: var(--op-btn-dark-bg);
+    --cui-btn-active-border-color: var(--op-btn-dark-bg);
+}
+
+/* Forms: touch-sized fields */
+.op-page .form-control,
+.op-page .form-select {
+    --cui-input-bg: var(--op-card);
+    --cui-input-color: var(--op-text);
+    --cui-input-border-color: var(--op-btn-border);
+    min-height: 52px;
+    border-radius: 8px;
+    font-size: 16px;
+    background-color: var(--op-card);
+    color: var(--op-text);
+}
+
+.op-page .form-check-input {
+    width: 1.5em;
+    height: 1.5em;
+    margin-top: 0;
+}
+
+.op-page .form-check {
+    min-height: 52px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.op-page .form-label,
+.op-page .col-form-label {
+    font-weight: 600;
+    color: var(--op-heading);
+}
+
+.op-page .form-text {
+    color: var(--op-muted);
+}
+
+/* Tables: the header as the dashboard's small labels, not Register's primary bar */
+.op-page .table {
+    --cui-table-bg: transparent;
+    --cui-table-color: var(--op-text);
+    --cui-table-border-color: var(--op-border);
+    color: var(--op-text);
+}
+
+.op-page .table > thead tr {
+    background-color: transparent;
+    color: var(--op-muted);
+}
+
+.op-page .table > thead th {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+/* Alerts and badges: rounded as the cards */
+.op-page .alert {
+    border-radius: 8px;
+}
+
+.op-page .badge {
+    border-radius: 999px;
+    font-size: 12px;
+    padding: 5px 10px;
+}
+
+/* CoreUI's alerts keep their light colours in dark mode: dark versions of the two in use */
+html[data-theme="dark"] .op-page .alert-warning {
+    background-color: #3a2f0b;
+    border-color: #5c4a12;
+    color: #fde68a;
+}
+
+html[data-theme="dark"] .op-page .alert-success {
+    background-color: #12301c;
+    border-color: #1f5130;
+    color: #bbf7d0;
+}
+
+html[data-theme="dark"] .op-page .alert-danger,
+html[data-theme="dark"] .op-page .alert-error {
+    background-color: #3b1d1d;
+    border-color: #5f2a2a;
+    color: #fecaca;
+}
+
+html[data-theme="dark"] .op-page .alert-info {
+    background-color: #172a45;
+    border-color: #24406a;
+    color: #bfdbfe;
+}

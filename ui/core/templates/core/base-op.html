@@ -1,0 +1,42 @@
+{% extends "core/base.html" %}
+{% load static %}
+{# Every logged-in page other than the dashboard, Tune and the wall display (issue #5): the  #}
+{# same top bar and menu as the dashboard (core/partial-op-bar.html), with the live state of #}
+{# the oven, and the page below it in the kiosk look (static/css/page.css).                  #}
+
+{% block extra_head %}
+    <link rel="stylesheet" href="{% static 'css/operator.css' %}">
+    <link rel="stylesheet" href="{% static 'css/page.css' %}">
+    {% block page_head %}{% endblock page_head %}
+{% endblock extra_head %}
+
+{% block main %}
+<div class="op op-page" id="op" data-state="CONNECTING">
+    {% include "core/partial-op-bar.html" %}
+
+    <main class="op-page-main">
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+                    {{ message }}
+                    <button type="button" class="btn-close" data-coreui-dismiss="alert" aria-label="Close"></button>
+                </div>
+            {% endfor %}
+        {% endif %}
+
+        <h1 class="op-page-title">{% block h1 %}{% endblock h1 %}</h1>
+
+        {% block content %}
+        {% endblock content %}
+    </main>
+</div>
+{% endblock main %}
+
+{% block extra_js %}
+    {# Safety rule 11: an open page keeps a session going. #}
+    <script src="{% static 'js/heartbeat.js' %}" id="heartbeat-js" data-url="{% url 'oven_heartbeat' %}"></script>
+    <script src="{% static 'js/opbar.js' %}"></script>
+    <script>OpBar.live();</script>
+    {% block page_js %}
+    {% endblock page_js %}
+{% endblock extra_js %}

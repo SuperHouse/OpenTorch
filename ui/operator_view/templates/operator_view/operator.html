@@ -13,67 +13,7 @@
 {% block main %}
 <div class="op{% block op_class %}{% endblock op_class %}" id="op" data-state="CONNECTING">
 
-    {# ---- Top bar: the whole bar takes the state colour ---- #}
-    <header class="op-bar">
-        <button type="button" class="op-bar-btn" id="op-menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="op-menu">
-            <i class="bi bi-list" aria-hidden="true"></i>
-        </button>
-        <div class="op-brand">OpenTorch</div>
-        <span class="op-pill" id="op-state" role="status">…</span>
-        <div class="op-msg" id="op-msg"></div>
-        <div class="op-meta" title="{% if register_ok %}The last profile sync worked{% else %}{{ register_error }}{% endif %}">
-            <i class="bi {% if register_ok %}bi-cloud-check{% else %}bi-cloud-slash{% endif %}" aria-hidden="true"></i>
-            <span>{% if register_ok %}Register{% else %}Register offline{% endif %}</span>
-        </div>
-        <div class="op-meta" title="Pages open on this oven (safety rule 11)">
-            <i class="bi bi-display" aria-hidden="true"></i>
-            <span id="op-uis">–</span>
-        </div>
-        {% include "core/partial-theme-button.html" with btn_class="op-bar-btn" %}
-        <div class="op-user">
-            <span class="op-user-name">{{ operator_display_name }}</span>
-            {% if operator_avatar_url %}
-                <img src="{{ operator_avatar_url }}" class="op-avatar" alt="">
-            {% else %}
-                <span class="op-avatar" style="background-color: {{ operator_avatar_color }};">{{ operator_initials }}</span>
-            {% endif %}
-        </div>
-        <span class="op-clock" id="op-clock"></span>
-    </header>
-
-    {# ---- Menu ---- #}
-    <div class="op-scrim" id="op-scrim" hidden></div>
-    <nav class="op-menu" id="op-menu" aria-label="Screens" hidden>
-        {% with url_name=request.resolver_match.url_name %}
-        <a href="{% url 'home' %}" class="op-menu-item{% if url_name == 'home' %} current" aria-current="page{% endif %}"><span>Dashboard</span></a>
-        <a href="{% url 'profiles:list' %}" class="op-menu-item" data-not-heating><span>Profiles</span><small>Not while heating</small></a>
-        <a href="{% url 'oven_sessions:list' %}" class="op-menu-item"><span>Logs</span></a>
-        <a href="{% url 'wall' %}" class="op-menu-item{% if url_name == 'wall' %} current" aria-current="page{% endif %}"><span>Wall display</span><small>View only</small></a>
-        {% endwith %}
-        {% if user.is_staff %}
-            <a href="{% url 'device_settings_edit' %}" class="op-menu-item" data-not-heating><span>Settings</span><small>Not while heating</small></a>
-        {% endif %}
-        {% if user.is_superuser %}
-            <a href="{% url 'admin:index' %}" class="op-menu-item"><span>Admin</span></a>
-        {% endif %}
-        <div class="op-menu-rule"></div>
-        <form method="post" action="{% url 'logout' %}" id="op-logout-form">
-            {% csrf_token %}
-            <button type="submit" class="op-menu-item" id="op-logout"><span>Log out</span><small>{{ operator_display_name }}</small></button>
-        </form>
-    </nav>
-
-    {# ---- Log out while heating: ask first (safety rule 11) ---- #}
-    <div class="op-dialog-scrim" id="op-logout-dialog" hidden>
-        <div class="op-dialog" role="alertdialog" aria-labelledby="op-logout-title" aria-describedby="op-logout-text">
-            <h2 id="op-logout-title">Log out while the oven is running?</h2>
-            <p id="op-logout-text">If nobody logs in, the session stops at <b id="op-logout-at"></b>, 5 minutes after you log out. The heaters go off and the belt cools the oven.</p>
-            <div class="op-dialog-buttons">
-                <button type="button" class="op-btn op-btn-outline" id="op-logout-stay">Stay logged in</button>
-                <button type="button" class="op-btn op-btn-dark" id="op-logout-go">Log out</button>
-            </div>
-        </div>
-    </div>
+    {% include "core/partial-op-bar.html" %}
 
     <main class="op-main">
 
@@ -191,6 +131,7 @@
         };
     </script>
     <script src="{% static 'vendor/chartjs/chart.umd.js' %}"></script>
+    <script src="{% static 'js/opbar.js' %}"></script>
     <script src="{% static 'js/operator.js' %}"></script>
     {% block page_scripts %}{% endblock page_scripts %}
 {% endblock extra_js %}
