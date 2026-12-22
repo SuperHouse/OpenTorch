@@ -250,7 +250,15 @@ without `--simulated`.
 1. Wait until the oven is IDLE or OFF. `install.sh` refuses to run during a session or its
    cool-down, because a restart of `opentorchd` sends heat-off.
 2. Turn the overlay off: `sudo raspi-config` > Performance Options > Overlay File System >
-   **disable**, then reboot.
+   **disable** (No), and the boot partition writable (No). `raspi-config` does not remove
+   `overlayroot=tmpfs:recurse=0` from `cmdline.txt` (2026-12-22), so remove it by hand before
+   the reboot:
+   ```sh
+   sudo mount -o remount,rw /boot/firmware
+   sudo sed -i 's/^overlayroot=[^ ]* //' /boot/firmware/cmdline.txt
+   sudo reboot
+   ```
+   After the boot, `findmnt -n -o FSTYPE /` must say `ext4`.
 3. Get the new code and install it:
    ```sh
    sudo git -C /opt/opentorch pull
