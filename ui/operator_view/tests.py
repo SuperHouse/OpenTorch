@@ -30,7 +30,6 @@ from profiles.sync import sync_profiles
 from profiles.tests import FakeClient, version
 
 from . import supervisor, views
-from .history import session_history
 from .views import profile_for_start
 
 User = get_user_model()
@@ -129,6 +128,15 @@ class OperatorViewTest(ServiceTestCase):
 
     def test_start_history_and_stop(self):
         login(self)
+        # issue #7: the chart has readings in IDLE too, before any session
+        self.wait(lambda s: s['state'] == 'IDLE')
+        end = time.monotonic() + 10
+        while not self.client.get(reverse('oven_history')).json()['series'].get('Z1'):
+            self.assertLess(time.monotonic(), end)
+            time.sleep(0.05)
+        point = self.client.get(reverse('oven_history')).json()['series']['Z1'][-1]
+        self.assertEqual(point[1], 20)
+        self.assertGreater(point[0], 1.7e12)                    # epoch ms
         chosen = choose()
         reply = self.client.post(reverse('oven_start')).json()
         self.assertTrue(reply['ok'], reply)
@@ -142,7 +150,6 @@ class OperatorViewTest(ServiceTestCase):
 
         self.wait(lambda s: s['zones']['Z1']['pv'] >= 30)
         history = self.client.get(reverse('oven_history')).json()
-        self.assertEqual(history['log'], st['session']['log'])
         self.assertGreater(len(history['series']['Z1']), 3)
         self.assertEqual(history['series']['Z1'][-1][1] >= 30, True)
 
@@ -293,31 +300,3 @@ class ProfileForStartTest(TestCase):
         self.assertFalse(p['draft'])
 
 
-class HistoryTest(TestCase):
-    def write_log(self, name, rows):
-        folder = Path(tempfile.mkdtemp(prefix='oth', dir='/tmp'))
-        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
-        lines = ['time,elapsed_s,state,device,pv,out,sv,note'] + rows
-        (folder / name).write_text('\n'.join(lines) + '\n')
-        return folder
-
-    def test_reads_zones_and_probes(self):
-        folder = self.write_log('session-20261218-235958.csv', [
-            '23:59:58.000,0.0,event,,,,,"start requested"',
-            '23:59:59.500,1.5,HEATING,Z1,25,100,180,',
-            '23:59:59.600,1.6,HEATING,T1,24,100,375,',
-            '23:59:59.700,1.7,HEATING,T2,1360,0,375,',
-            '00:00:02.000,4.0,HEATING,Z1,27,100,180,',
-            '00:00:02.100,4.1,HEATING,Z2,,,,no reply',
-        ])
-        with self.settings(OPENTORCH_LOG_DIR=str(folder)):
-            series = session_history('session-20261218-235958.csv')
-        self.assertEqual([p[1] for p in series['Z1']], [25, 27])
-        self.assertEqual(series['Z1'][1][0] - series['Z1'][0][0], 2500)     # over midnight
-        self.assertEqual([p[1] for p in series['T1']], [24])
-        self.assertNotIn('T2', series)          # open probe
-        self.assertNotIn('Z2', series)          # no reply
-
-    def test_only_a_log_name(self):
-        for bad in ('../etc/passwd', '/tmp/session-20261218-120000.csv', 'session-x.csv', '', None):
-            self.assertEqual(session_history(bad), {}, bad)

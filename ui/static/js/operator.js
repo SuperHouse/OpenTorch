@@ -22,7 +22,7 @@
     var lostText = '';
     var selected = null;            // the zone picked on the tiles, e.g. "Z11"
     var chart = null;
-    var historyLog = null;          // the session log whose history the chart has
+    var historyLoaded = false;      // the chart has opentorchd's history (again after a loss)
     var busy = false;               // a start, stop or reset is on its way
 
     // ------------------------------------------------------------------ times
@@ -83,6 +83,7 @@
         source.addEventListener('lost', function (e) {
             lost = true;
             lostText = JSON.parse(e.data).error || '';
+            historyLoaded = false;          // a restarted opentorchd has a new history
             render();
         });
         source.onerror = function () {
@@ -100,9 +101,9 @@
         var oldLog = status && status.session ? status.session.log : null;
         status = st;
         var log = st.session ? st.session.log : null;
-        if (chartWanted() && log !== historyLog) {
+        if (!historyLoaded) {
             loadHistory();
-        } else if (chartWanted() && chart) {
+        } else if (chart) {
             addReadings(st);
         }
         if (log !== oldLog) chartMarkers();
@@ -435,24 +436,21 @@
 
     // ------------------------------------------------------------------ chart
 
-    // The chart shows the session in progress, and its cool-down. Not in IDLE or OFF.
-    function chartWanted() {
-        return !!(status && !lost && status.session && ['HEATING', 'READY', 'COOLING', 'FAULT'].indexOf(status.state) >= 0);
+    // The chart always shows the last 30 minutes, in every state (issue #7). Its history comes
+    // from opentorchd; a missing reading (no reply, oven off, open probe) is a gap in the line.
+    function hasReadings() {
+        return !!chart && chart.data.datasets.some(function (d) {
+            return d.kind !== 'sv' && d.data.some(function (p) { return p.y !== null; });
+        });
     }
 
     function renderChartState() {
-        var wanted = chartWanted();
         var empty = $('op-chart-empty');
-        empty.hidden = wanted || (lost && chart && chart.data.datasets.some(function (d) { return d.data.length; }));
+        empty.hidden = hasReadings();
         empty.textContent = lost ? 'No readings: the service does not answer.'
             : status && status.state === 'OFF' ? 'No readings while the oven is off. They come back when it answers after Start.'
-            : 'No session yet. The chart starts at heat-on.';
-        $('op-chart').style.visibility = wanted || !empty.hidden ? '' : 'hidden';
-        if (!wanted && chart && !lost) {
-            chart.data.datasets.forEach(function (d) { d.data = []; });
-            historyLog = null;
-            chart.update('none');
-        }
+            : 'No readings yet.';
+        $('op-chart').style.visibility = empty.hidden ? '' : 'hidden';
     }
 
     function tiles() { return Array.prototype.slice.call(document.querySelectorAll('.op-tile')); }
@@ -484,7 +482,7 @@
                 plugins: {
                     legend: {display: false},
                     tooltip: {
-                        filter: function (item) { return item.dataset.kind !== 'sv'; },
+                        filter: function (item) { return item.dataset.kind !== 'sv' && item.parsed.y !== null; },
                         callbacks: {
                             title: function (items) { return clock(items[0].parsed.x); },
                             label: function (item) { return item.dataset.label + ': ' + item.parsed.y + ' °C'; }
@@ -595,30 +593,35 @@
         return first === Infinity ? 0 : first;
     }
 
+    // One point per status; a device without a reading gets null, so the line has a gap there.
+    // A gap is only added after a real point (no runs of nulls).
     function addReadings(st) {
         var t = Date.parse(st.time);
         chart.data.datasets.forEach(function (d) {
-            var r = null;
-            if (d.kind === 'zone') r = st.zones[d.label];
-            else if (d.kind === 'probe') r = st.sensors[d.probe] && !st.sensors[d.probe].open ? st.sensors[d.probe] : null;
-            if (r && (!d.data.length || d.data[d.data.length - 1].x < t)) d.data.push({x: t, y: r.pv});
+            if (d.kind === 'sv') return;
+            var r = d.kind === 'zone' ? st.zones[d.label]
+                : st.sensors[d.probe] && !st.sensors[d.probe].open ? st.sensors[d.probe] : null;
+            var last = d.data.length ? d.data[d.data.length - 1] : null;
+            if (last && last.x >= t) return;
+            if (r) d.data.push({x: t, y: r.pv});
+            else if (last && last.y !== null) d.data.push({x: t, y: null});
         });
         styleChart();
     }
 
     function loadHistory() {
-        historyLog = status.session.log;
+        historyLoaded = true;
         if (!chart) makeChart();
         fetch(URLS.history, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (h) {
-            if (h.log !== historyLog) return;
             chart.data.datasets.forEach(function (d) {
                 var name = d.kind === 'zone' ? d.label : d.kind === 'probe' ? d.probe : null;
                 d.data = name && h.series[name] ? h.series[name].map(function (p) { return {x: p[0], y: p[1]}; }) : [];
             });
             chartMarkers();
-            if (status) addReadings(status);
+            if (status && !lost) addReadings(status);
             else styleChart();
-        }).catch(function () {});
+            renderChartState();
+        }).catch(function () { historyLoaded = false; });
     }
 
     // ------------------------------------------------------------------ chimes

@@ -123,7 +123,7 @@ Settings in `.env`:
 
 - `OPENTORCH_SOCKET`: the socket of opentorchd. Empty: the same default as `ovenctl.py`
   (`/run/opentorch/supervisor.sock` on the Pi, `~/.opentorch/supervisor.sock` on the Macs).
-- `OPENTORCH_LOG_DIR`: the session logs, for the chart history. Empty: `../controller/logs`.
+- `OPENTORCH_LOG_DIR`: the session logs, for the session history (Logs page). Empty: `../controller/logs`.
 
 **Run it with the simulator** (no oven needed). In one terminal, from `controller/`:
 

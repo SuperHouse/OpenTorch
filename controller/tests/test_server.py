@@ -6,6 +6,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from datetime import datetime
 from pathlib import Path
 
@@ -132,6 +133,42 @@ class TestService(ServiceCase):
         self.assertEqual(cfg["ui_timeout_s"], 0.6)
         self.assertEqual(cfg["log_dir"], str(self.dir / "logs"))
         self.assertTrue(cfg["started"])
+
+    def test_history_in_every_state(self):
+        """Issue #7: the chart's readings come from opentorchd in IDLE and OFF
+        too; no reply is a gap (None), and so is an open probe."""
+        self.start_service()
+        self.wait(lambda st: len(self.client.request("history")["history"]["times"]) >= 3)
+        h = self.client.request("history")["history"]
+        self.assertEqual(h["window_s"], 30 * 60)
+        self.assertEqual(len(h["series"]), 16)
+        for name, pvs in h["series"].items():
+            self.assertEqual(len(pvs), len(h["times"]), name)
+        self.assertEqual(h["series"]["Z1"][-1], 20)
+        self.oven.silent.update(pr.ZONE_ADDRS + pr.SENSOR_ADDRS)
+        self.oven.vfd_silent = True
+        self.wait(lambda st: st["state"] == "OFF")
+        n = len(self.client.request("history")["history"]["times"])
+        self.wait(lambda st: len(self.client.request("history")["history"]["times"]) > n + 1)
+        h = self.client.request("history")["history"]
+        self.assertIsNone(h["series"]["Z1"][-1])
+        self.assertEqual(h["times"], sorted(h["times"]))
+
+    def test_history_error_is_not_a_fault(self):
+        self.start_service()
+        def broken(readings):
+            raise RuntimeError("chart bug")
+        real = self.service.history.add
+        with mock.patch("oven.server.traceback.print_exc") as printed:
+            self.service.history.add = broken
+            self.client.request("start", profile=profile(z3=60))
+            time.sleep(0.3)
+            st = self.client.status()
+            self.service.history.add = real
+            time.sleep(0.1)
+        self.assertTrue(printed.called)
+        self.assertEqual(st["state"], "HEATING")
+        self.assertIsNone(st["fault"])
 
     def test_session_record(self):
         self.start_service(limits=Limits(belt_cool_pv=25))

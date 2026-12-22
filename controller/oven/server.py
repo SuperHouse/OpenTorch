@@ -13,6 +13,9 @@ and "id" if the client wants it back in the reply. A reply has "ok", and
   status                        {"status": {...}}, see Service._snapshot
   config                        {"config": {...}}: the limits, the no-UI timeout,
                                 the port and the log folder, read only
+  history                       {"history": {...}}: the zone and probe PVs of
+                                the last 30 minutes, in every state; see
+                                history.py
   start {profile, user, from}   profile: see profile.py. from: "KIOSK", "LAN"
                                 or "CLI" (the default), for the session record
   set {zones, belt_hz, version, user}
@@ -45,6 +48,7 @@ from concurrent.futures import Future
 from datetime import datetime
 from pathlib import Path
 
+from .history import History
 from .profile import Profile
 from .sessionlog import Log
 from .sessionrecord import Record
@@ -83,6 +87,7 @@ class Service:
         self._clients = {}                      # heartbeat client -> last seen
         self._last_beat = time.monotonic()
         self.started = _now()
+        self.history = History([z.name for z in sup.zones] + [s.name for s in sup.sensors])
         sup.out = self._out
         sup.on_state = self._on_state
         self.snapshot = self._snapshot()
@@ -150,8 +155,10 @@ class Service:
 
     def tick(self):
         sup = self.sup
+        readings = None
         try:
-            if sup.step(abort=lambda: self._stop_wanted.is_set() or self.quit) is None:
+            readings = sup.step(abort=lambda: self._stop_wanted.is_set() or self.quit)
+            if readings is None:
                 return
             if sup.bus_silent:
                 self._unknown = True
@@ -163,6 +170,11 @@ class Service:
             # a bug must not leave the oven heating with nobody in control
             traceback.print_exc()
             sup.trip(f"internal error: {e!r}")
+        if readings is not None:
+            try:
+                self.history.add(readings)
+            except Exception:
+                traceback.print_exc()       # only the chart: never a fault
         if not sup.heating and (sup.state in (State.IDLE, State.OFF) or self._cold()):
             self._end_log()
         self.snapshot = self._snapshot()
@@ -560,6 +572,8 @@ class SocketServer:
             reply = {"ok": True, "status": service.snapshot}
         elif cmd == "config":
             reply = {"ok": True, "config": service.config()}
+        elif cmd == "history":
+            reply = {"ok": True, "history": service.history.get()}
         elif cmd == "subscribe":
             self.subscribers.add(writer)
             reply = {"ok": True, "status": service.snapshot}

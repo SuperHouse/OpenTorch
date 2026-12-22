@@ -35,6 +35,15 @@ def config():
         return None
 
 
+def history():
+    """The zone and probe PVs of the last 30 minutes, in every state (see
+    controller/oven/history.py), or None when opentorchd does not answer."""
+    try:
+        return request('history', timeout=STATUS_TIMEOUT_S)['history']
+    except (ServiceLost, ServiceError, OSError, ValueError, KeyError):
+        return None
+
+
 def is_heating():
     """True while a session heats. False when opentorchd does not answer: then nothing can
     be heating under its control."""

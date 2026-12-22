@@ -19,7 +19,6 @@ from core.models import DeviceSettings
 from profiles.models import ChosenProfile, SyncState
 
 from . import supervisor
-from .history import session_history
 from .layout import zone_tiles
 
 HEARTBEAT_S = 15
@@ -115,10 +114,14 @@ def status_json(request):
 @login_required
 @require_GET
 def history_json(request):
-    """The readings of the session in progress (its log name from the status)."""
-    st = supervisor.status()
-    session = (st or {}).get('session') or {}
-    return JsonResponse({'log': session.get('log'), 'series': session_history(session.get('log'))})
+    """The chart's history: the last 30 minutes of zone and probe PVs from opentorchd, in every
+    state (issue #7). {"series": {"Z1": [[epoch_ms, pv or null], ...], ...}}; null is a gap
+    (no reply, or an open probe). Empty when opentorchd does not answer."""
+    h = supervisor.history() or {}
+    times = h.get('times') or []
+    series = {name: [[t, pv] for t, pv in zip(times, pvs)]
+              for name, pvs in (h.get('series') or {}).items()}
+    return JsonResponse({'series': series})
 
 
 @login_required
