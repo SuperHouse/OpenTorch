@@ -166,6 +166,12 @@ Change it with `OPENTORCH_KIOSK_SCALE` in `opentorch-kiosk`, if necessary.
 The kiosk script and Chromium write to `~/.cache/opentorch-kiosk.log` of the desktop user (the
 log of the boot before is `opentorch-kiosk.log.1`). Read it if the screen stays white.
 
+The kiosk waits up to 60 s for the network time sync before it starts Chromium. The Pi has no
+RTC battery, so after a boot its clock can be hours wrong. A clock jump while Chromium runs
+stops Chromium's network service and the page stays white (2026-12-23). If the sync comes
+later than 60 s, the script restarts Chromium once at the sync. To recover by hand over SSH:
+`pkill -x chromium` (the script starts it again).
+
 To check on the Pi: that labwc uses the user's `~/.config/labwc/autostart` (no taskbar), that
 the touch input goes to the right screen, and that the operating system's own keyboard does
 not come up.
