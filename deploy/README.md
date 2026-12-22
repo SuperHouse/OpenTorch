@@ -10,17 +10,18 @@ Correct this file when a step is different on the real Pi.
 
 ## Files
 
-| File                                | Purpose                                                             |
-|-------------------------------------|---------------------------------------------------------------------|
-| `install.sh`                        | Installs or updates everything. Run it again after each `git pull`. |
-| `systemd/`                          | The services and timers (copied to `/etc/systemd/system`).          |
-| `opentorchd.toml.template`          | The supervisor's configuration: the serial port, the log folder.    |
-| `ui.env.template`                   | The UI's settings: secret key, host names, Register URL and key.    |
-| `opentorch-manage`                  | Runs a Django command of the UI as its user, with its settings.     |
-| `opentorch-kiosk`                   | Starts Chromium full screen on the touchscreen.                     |
-| `kiosk-setup.sh`                    | Starts the kiosk when the desktop user logs in.                     |
-| `systemd/opentorchd-simulated.conf` | Test devices: opentorchd runs the simulated oven.                   |
-| `udev/70-opentorch-serial.rules`    | The serial adapter's group: `dialout`, for opentorchd.              |
+| File                                 | Purpose                                                             |
+|--------------------------------------|---------------------------------------------------------------------|
+| `install.sh`                         | Installs or updates everything. Run it again after each `git pull`. |
+| `systemd/`                           | The services and timers (copied to `/etc/systemd/system`).          |
+| `opentorchd.toml.template`           | The supervisor's configuration: the serial port, the log folder.    |
+| `ui.env.template`                    | The UI's settings: secret key, host names, Register URL and key.    |
+| `opentorch-manage`                   | Runs a Django command of the UI as its user, with its settings.     |
+| `opentorch-kiosk`                    | Starts Chromium full screen on the touchscreen.                     |
+| `kiosk-setup.sh`                     | Starts the kiosk when the desktop user logs in.                     |
+| `systemd/opentorchd-simulated.conf`  | Test devices: opentorchd runs the simulated oven.                   |
+| `udev/70-opentorch-serial.rules`     | The serial adapter's group: `dialout`, for opentorchd.              |
+| `sysctl/90-opentorch-writeback.conf` | Data to the disk within about 5 s (less loss in a power cut).       |
 
 ## What goes where on the Pi
 
@@ -172,9 +173,23 @@ not come up.
 ## 7. Read-only root
 
 1. Check that the data SSD is mounted (step 2).
-2. In `sudo raspi-config`: Performance Options > Overlay File System > **enable**, then reboot.
-3. Check that `findmnt -n -o FSTYPE /` says `overlay`.
-4. Check that the data survives: run a short session on the simulator or the oven, reboot,
+2. In `sudo raspi-config`: Performance Options > Overlay File System > **enable** (Yes), and
+   the boot partition write-protected (Yes). Reboot.
+3. **Limit the overlay to the root.** By default overlayroot also puts an overlay on the other
+   file systems under `/`, the data disk too: its writes then go to RAM and are lost at each
+   boot (seen 2026-12-22: `/var/lib/opentorch` was an overlay). Add `:recurse=0`:
+   ```sh
+   sudo mount -o remount,rw /boot/firmware
+   sudo sed -i 's/^overlayroot=tmpfs /overlayroot=tmpfs:recurse=0 /' /boot/firmware/cmdline.txt
+   sudo reboot
+   ```
+   Do this again each time the overlay is turned on with `raspi-config`.
+4. Check:
+   - `findmnt -n -o FSTYPE /` says `overlay`;
+   - `findmnt -n -o SOURCE,FSTYPE,OPTIONS /var/lib/opentorch` says `/dev/sda1 ext4 rw,…`, **not**
+     `overlay`;
+   - `findmnt -n -o OPTIONS /boot/firmware` starts with `ro`.
+5. Check that the data survives: run a short session on the simulator or the oven, reboot,
    and check that the session is on the Logs page.
 
 With the overlay on, every change outside `/var/lib/opentorch` is lost at the next boot.
@@ -241,7 +256,7 @@ without `--simulated`.
    sudo git -C /opt/opentorch pull
    sudo /opt/opentorch/deploy/install.sh
    ```
-4. Turn the overlay on again and reboot.
+4. Turn the overlay on again, set `recurse=0` again (step 7.3), and reboot.
 
 ## Not here yet
 

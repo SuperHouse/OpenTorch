@@ -1,6 +1,14 @@
-"""CSV log of a session on the oven: one row per reading and per event."""
+"""CSV log of a session on the oven: one row per reading and per event.
+
+Event rows (start, heat on and off, state changes, faults) are synced to the
+disk at once (fsync), so that a power cut keeps them. Reading rows are left to
+the kernel's writeback; on the Pi deploy/sysctl/ shortens that to about 5 s.
+Without this, a power cut 20 s into a session left the log empty (0 bytes),
+2026-12-22.
+"""
 
 import csv
+import os
 import sys
 import time
 from datetime import datetime
@@ -20,7 +28,7 @@ class Log:
         """Seconds since the log started: the elapsed_s of a row written now."""
         return time.monotonic() - self.t0
 
-    def row(self, state, device, vals, note=""):
+    def row(self, state, device, vals, note="", sync=False):
         if self.w:
             vals = tuple(vals or ())[:3]
             try:
@@ -28,6 +36,8 @@ class Log:
                                  f"{time.monotonic() - self.t0:.1f}", state, device,
                                  *vals, *[""] * (3 - len(vals)), note])
                 self.f.flush()
+                if sync:
+                    os.fsync(self.f.fileno())
             except OSError as e:
                 # a full disk must not stop the control loop
                 self.w = None
@@ -35,7 +45,7 @@ class Log:
 
     def event(self, text, out=print):
         out(f"{datetime.now():%H:%M:%S}  ** {text}")
-        self.row("event", "", None, text)
+        self.row("event", "", None, text, sync=True)
 
     def readings(self, state, zones):
         """zones: {addr: (pv, out, sv) or None}"""

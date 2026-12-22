@@ -79,12 +79,22 @@ class Record:
 
     def write(self):
         """Write the whole file again, so a reader never sees half of it. A full
-        disk must not stop the control loop: the CSV log has the same facts."""
+        disk must not stop the control loop: the CSV log has the same facts.
+
+        fsync before the rename, and of the folder after it: without them a
+        power cut left the record empty (0 bytes) on the Pi, 2026-12-22."""
         tmp = self.path.with_name(self.path.name + ".tmp")
         try:
             with open(tmp, "w") as f:
                 json.dump(self.data, f, ensure_ascii=False, indent=1)
+                f.flush()
+                os.fsync(f.fileno())
             os.replace(tmp, self.path)
+            fd = os.open(self.path.parent, os.O_RDONLY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
         except OSError as e:
             print(f"SESSION RECORD NOT WRITTEN: {e}", file=sys.stderr)
 

@@ -86,6 +86,10 @@ udevadm control --reload
 udevadm trigger --subsystem-match=tty --action=add
 udevadm settle || true
 
+# Session data reaches the data disk within about 5 s (a power cut loses less).
+install -m 0644 "$OPT/deploy/sysctl/90-opentorch-writeback.conf" /etc/sysctl.d/90-opentorch-writeback.conf
+sysctl -q -p /etc/sysctl.d/90-opentorch-writeback.conf
+
 # ---- Data ---------------------------------------------------------------------------------
 say "Data in $DATA"
 install -d -o root -g opentorch -m 0750 "$DATA"
