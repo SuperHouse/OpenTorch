@@ -16,7 +16,7 @@ from django.shortcuts import render
 from django.views.decorators.http import require_GET, require_POST
 
 from core.models import DeviceSettings
-from profiles.models import ChosenProfile, SyncState
+from profiles.models import ChosenProfile
 
 from . import supervisor
 from .layout import zone_tiles
@@ -65,7 +65,6 @@ def _chosen_profile_context(version):
 def page_context(request):
     """The context of the dashboard, also used by the Tune page (tuning/views.py)."""
     device_settings = DeviceSettings.get_solo()
-    sync_state = SyncState.get_solo()
     chosen = ChosenProfile.current()
     config = {
         'status': supervisor.status(),
@@ -82,8 +81,6 @@ def page_context(request):
         'config': config,
         'tiles': zone_tiles(),
         'chosen': chosen,
-        'register_ok': not sync_state.last_error,
-        'register_error': sync_state.last_error,
     }
 
 

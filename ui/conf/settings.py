@@ -95,6 +95,7 @@ TEMPLATES = [
                 'core.context_processors.project_version',
                 'core.context_processors.theme',
                 'core.context_processors.keyboard',
+                'core.context_processors.op_bar',
                 'register_satellite.context_processors.operator_avatar',
             ],
         },

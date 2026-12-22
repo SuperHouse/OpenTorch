@@ -16,8 +16,11 @@ session history with the uploads to Register, tuning, and the rest of the screen
 with the supervisor's limits, the on-screen keyboard, probe passes, the wall display and dark
 mode).
 
-- The Testomatic layout: sidebar, top bar with the operator's name and avatar, footer with the
-  version, and the login page.
+- One layout for every page (issue #5, 2026-12-22): the dashboard's top bar in the state
+  colour, with the live state, the operator's name and avatar and the clock, and its menu
+  (`core/partial-op-bar.html`, `static/js/opbar.js`). Profiles, Logs, Probe pass and Settings
+  use `core/base-op.html`, with their CoreUI parts in the dashboard's look
+  (`static/css/page.css`). The Testomatic sidebar is gone.
 - Login through Register, with the offline fallback, from the shared package
   `register-satellite`.
 - The settings page: profile sync interval, belt speed calibration, time zone and the two
@@ -151,8 +154,8 @@ with markers, a link to its CSV log, and its upload state.
   not listed.
 - **A session that was cut short** (opentorchd killed, or the computer stopped) has a record
   that was never closed. It is shown as a fault, with heat-off at the last row of its log.
-- Every page with the sidebar sends the heartbeat (safety rule 11), so the history can be read
-  during a session.
+- Every page under the top bar sends the heartbeat (safety rule 11), so the history can be read
+  during a session. Every page asks before a log-out while the oven heats.
 
 **Uploads to Register** (`POST reflow/sessions/`, see `register/API.md`):
 
@@ -236,7 +239,7 @@ is a rise of probe T1 through 40 °C that reaches 100 °C or more.
   session ended) can be saved. A saved pass goes to Register (see "Session history"). An
   uploaded pass cannot be changed.
 
-**Wall display** (`/wall/`, "Wall display" in the sidebar and in the dashboard's menu): the
+**Wall display** (`/wall/`, "Wall display" in the menu): the
 dashboard for a large screen, dark, with no buttons. It needs
 a login (Jon, 2026-12-18), but it **sends no heartbeat**: a wall display alone does not keep a
 session alive (safety rule 11).
@@ -254,8 +257,8 @@ The login page also shows the operators of the last 30 days as tiles: a tap fill
 email address.
 
 **Dark mode:** the moon button in the top bar. The choice is kept for each user. The dashboard
-and the wall have a full dark palette. The sidebar pages use dark values of the CoreUI colour
-variables, because CoreUI 4.3 has no dark theme.
+and the wall have a full dark palette. The other pages use the same palette through CoreUI's
+colour variables (`static/css/page.css`), because CoreUI 4.3 has no dark theme.
 
 ## Tests
 

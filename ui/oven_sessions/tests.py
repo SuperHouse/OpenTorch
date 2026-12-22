@@ -355,7 +355,7 @@ class PageTest(LogDirTestCase):
     def test_called_logs(self):
         response = self.client.get(reverse('oven_sessions:list'))
         self.assertContains(response, 'OpenTorch: Logs')            # the browser tab
-        self.assertContains(response, '<h1 class="h3 mb-3">Logs</h1>', html=True)
+        self.assertContains(response, '<h1 class="op-page-title">Logs</h1>', html=True)
         self.assertNotContains(response, 'Session history')
 
 

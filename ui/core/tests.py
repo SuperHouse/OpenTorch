@@ -75,12 +75,29 @@ class LayoutTest(TestCase):
         self.user = make_staff()
         self.client.force_login(self.user)
 
-    def test_settings_renders_with_sidebar_and_operator(self):
+    def test_settings_renders_with_the_top_bar_and_operator(self):
         response = self.client.get(reverse('device_settings_edit'))
         self.assertContains(response, 'Dashboard')
         self.assertContains(response, 'OpenTorch')
         # A local account without an OperatorProfile shows its Django name.
         self.assertContains(response, 'operator@example.com')
+
+    def test_every_page_has_the_dashboards_bar_and_menu(self):
+        """Issue #5: one theme. The other pages have the dashboard's top bar, menu and
+        log-out question, with the live state (opbar.js), and no CoreUI sidebar."""
+        for name in ('home', 'profiles:list', 'oven_sessions:list', 'device_settings_edit'):
+            with self.subTest(name):
+                response = self.client.get(reverse(name))
+                self.assertContains(response, 'id="op-menu"')
+                self.assertContains(response, 'id="op-logout-dialog"')
+                self.assertContains(response, 'id="op-bar-config"')
+                self.assertContains(response, 'js/opbar.js')
+                self.assertNotContains(response, 'id="sidebar"')
+        logs = self.client.get(reverse('oven_sessions:list'))
+        self.assertContains(logs, 'class="op-menu-item current" aria-current="page"><span>Logs</span>')
+        self.assertContains(logs, 'OpBar.live()')
+        self.assertContains(logs, 'id="heartbeat-js"')          # safety rule 11
+        self.assertNotContains(self.client.get(reverse('home')), 'OpBar.live()')
 
     def test_pages_load_nothing_from_a_cdn(self):
         for name in ('home', 'device_settings_edit', 'login'):
@@ -287,7 +304,7 @@ class WallTest(TestCase):
     def test_wall_is_in_both_menus(self):
         self.client.force_login(make_staff())
         wall = reverse('wall')
-        settings_page = self.client.get(reverse('device_settings_edit'))      # the sidebar
+        settings_page = self.client.get(reverse('device_settings_edit'))      # the same menu
         self.assertContains(settings_page, f'href="{wall}"')
         self.assertContains(settings_page, 'Wall display')
         dashboard = self.client.get(reverse('home'))                          # the dashboard menu
