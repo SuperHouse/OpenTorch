@@ -17,7 +17,7 @@ import asyncio
 from oven.client import Client, ServiceError, ServiceLost, subscribe
 from oven.sessionlog import Log
 from oven.server import Service, SocketServer
-from oven.supervisor import Limits, State, Supervisor
+from oven.supervisor import Limits, Refused, State, Supervisor
 
 from .fake_oven import simulated_oven
 from .test_phase1 import quiet
@@ -499,6 +499,36 @@ class TestPortLost(unittest.TestCase):
         self.assertEqual(sup.pending_off, [])
         for addr in pr.ZONE_ADDRS:
             self.assertEqual(oven.cards[addr][pr.CMD], pr.CMD_HEAT_OFF)
+
+    def test_starts_without_the_adapter(self):
+        """missing_ok (the service): no port at start-up is state OFF, not an
+        exit; the port is opened, and the echo checked, when it appears."""
+        ovens = []
+
+        def factory(port, **kw):
+            if not present:
+                raise OSError("No such file or directory")
+            if not ovens:
+                ovens.append(simulated_oven(port, **kw))
+            return ovens[0]
+        present = []
+        with self.assertRaises(OSError):
+            Bus("fake", serial_factory=factory)
+        bus = Bus("fake", read_only=False, timeout=0.05, gap=0, serial_factory=factory,
+                  missing_ok=True)
+        self.assertIn("No such file", bus.port_error)
+        self.assertEqual(bus.detect_echo(51), (None, b""))
+        sup = Supervisor(bus, out=quiet)
+        sup.step()
+        self.assertIs(sup.state, State.OFF)
+        with self.assertRaises(Refused):
+            sup.start({3: 60})
+        present.append(1)
+        sup.step()
+        self.assertIsNone(bus.port_error)
+        self.assertIs(sup.state, State.IDLE)
+        self.assertFalse(bus.echo)
+        self.assertIsNone(bus._echo_due)
 
     def test_port_is_locked(self):
         import pty

@@ -86,10 +86,12 @@ def main():
         ap.error("give --port or --fake, or port in the configuration file")
 
     sys.stdout.reconfigure(line_buffering=True)
-    try:
-        bus = Bus(port, read_only=False, serial_factory=factory)
-    except OSError as e:
-        sys.exit(str(e))
+    # Without the adapter the service still starts (state OFF, the UI shows
+    # the port error), and opens the port when the adapter is plugged in.
+    bus = Bus(port, read_only=False, serial_factory=factory, missing_ok=True)
+    if bus.port_error:
+        print(f"opentorchd: no serial port yet ({bus.port_error}); "
+              "it is opened when the adapter is plugged in")
     server = None
     try:
         try:

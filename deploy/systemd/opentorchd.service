@@ -6,7 +6,8 @@
 RequiresMountsFor=/var/lib/opentorch
 Description=OpenTorch supervisor (opentorchd)
 Documentation=file:/opt/opentorch/controller/README.md
-# Never give up: the service also exits when the USB adapter is unplugged at start-up.
+# Never give up. (A missing USB adapter is not an exit: the service starts in OFF and opens
+# the port when the adapter is plugged in.)
 StartLimitIntervalSec=0
 
 [Service]

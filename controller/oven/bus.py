@@ -9,7 +9,8 @@ Writes are refused unless the Bus is created with read_only=False.
 The port is opened exclusively, so a second program of this project cannot
 open it (safety rule 6: one master on the bus). If the adapter is unplugged,
 every exchange fails with PortLost until it is back; the port is then opened
-again by itself.
+again by itself. With missing_ok=True (the service) the same applies at
+start-up: the Bus is made without a port, and opens it when it appears.
 """
 
 import termios
@@ -47,10 +48,13 @@ class DeviceException(BusError):
 
 class Bus:
     def __init__(self, port, *, read_only=True, timeout=0.3, gap=0.05,
-                 echo=False, serial_factory=serial.Serial):
+                 echo=False, serial_factory=serial.Serial, missing_ok=False):
         """timeout: seconds to wait for a reply. gap: minimum idle time
         between transactions. echo: the adapter returns our own transmitted
-        bytes before the reply (see detect_echo)."""
+        bytes before the reply (see detect_echo). missing_ok: if the port
+        cannot be opened now, start without it (port_error says why) and
+        open it at the first exchange that finds it; detect_echo is then
+        run at that point."""
         self.read_only = read_only
         self.timeout = timeout
         self.gap = gap
@@ -59,8 +63,14 @@ class Bus:
         self.port_name = str(port)
         self._open = lambda: serial_factory(port, timeout=0.02, exclusive=True,
                                             **CARD_SETTINGS)
-        self.ser = self._open()
         self.mode = "card"
+        self._echo_due = None       # detect_echo with this address once the port opens
+        try:
+            self.ser = self._open()
+        except OSError as e:        # SerialException is an OSError
+            if not missing_ok:
+                raise
+            self.ser, self.port_error = None, str(e)
         self.stats = Counter()
         self.latency_ms = deque(maxlen=20000)    # about the last 45 minutes
         self._last = 0.0
@@ -78,6 +88,9 @@ class Bus:
             if self.ser is None:
                 self.ser = self._open()
                 self.mode, self.port_error = "card", None
+                if self._echo_due is not None:
+                    self.detect_echo(self._echo_due)
+                    self._echo_due = None       # not before: a failure keeps it due
             yield
         except (OSError, termios.error) as e:       # SerialException is an OSError
             self.port_error = str(e)
@@ -204,7 +217,12 @@ class Bus:
 
     def detect_echo(self, addr):
         """Send one harmless read and report whether the adapter echoes our
-        own bytes back. Sets self.echo accordingly."""
+        own bytes back. Sets self.echo accordingly. Without a port (see
+        missing_ok) the check is done when the port opens; until then it
+        returns (None, b"")."""
+        if self.ser is None:
+            self._echo_due = addr
+            return None, b""
         self._set_mode("card")
         req = pr.read_request(addr, pr.PV, 3)
         self._send(req)

@@ -1,0 +1,8 @@
+# The oven's USB-RS232 adapter (FTDI FT232R, 0403:6001): group dialout, so that opentorchd
+# (the only service user in dialout) can open it. Installed by deploy/install.sh as
+# /etc/udev/rules.d/70-opentorch-serial.rules.
+#
+# Why: on Raspberry Pi OS Trixie another rule (probably libftdi1's) gives FTDI devices the group
+# plugdev, and opentorchd got "Permission denied" (2026-12-21). ":=" makes this final, so a
+# later rule cannot change it back.
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6001", GROUP:="dialout", MODE:="0660"

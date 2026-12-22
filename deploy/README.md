@@ -20,6 +20,7 @@ Correct this file when a step is different on the real Pi.
 | `opentorch-kiosk`                   | Starts Chromium full screen on the touchscreen.                     |
 | `kiosk-setup.sh`                    | Starts the kiosk when the desktop user logs in.                     |
 | `systemd/opentorchd-simulated.conf` | Test devices: opentorchd runs the simulated oven.                   |
+| `udev/70-opentorch-serial.rules`    | The serial adapter's group: `dialout`, for opentorchd.              |
 
 ## What goes where on the Pi
 
@@ -146,8 +147,9 @@ Expected:
 - `opentorch-ui` is active.
 - In a browser on the LAN, http://opentorch.local/ shows the login page.
 
-If the adapter is not plugged in, `opentorchd` stops at start-up, and systemd starts it again
-every 5 seconds. The UI shows NO SERVICE until then.
+If the adapter is not plugged in, `opentorchd` starts in state OFF and the UI shows "USB serial
+adapter not found". The service opens the port when the adapter is plugged in (since
+2026-12-22; before, it stopped and systemd started it again every 5 seconds).
 
 ## 6. Kiosk
 
@@ -159,6 +161,9 @@ sudo reboot
 After the boot, the touchscreen shows the login page with the on-screen keyboard. Chromium
 uses scale 1.5, so the 1920 x 1200 screen shows the 1280 x 800 CSS px of the operator view.
 Change it with `OPENTORCH_KIOSK_SCALE` in `opentorch-kiosk`, if necessary.
+
+The kiosk script and Chromium write to `~/.cache/opentorch-kiosk.log` of the desktop user (the
+log of the boot before is `opentorch-kiosk.log.1`). Read it if the screen stays white.
 
 To check on the Pi: that labwc uses the user's `~/.config/labwc/autostart` (no taskbar), that
 the touch input goes to the right screen, and that the operating system's own keyboard does

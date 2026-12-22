@@ -1,5 +1,7 @@
 # Raspberry Pi comms check
 
+**Done 2026-12-21 on a Raspberry Pi 5: passed** (result in `CLAUDE.md`, "Our own runs"). After `deploy/install.sh`, the controller venv is `/opt/opentorch/controller/.venv`, so Part 1 can be skipped; write the logs to the home folder, because `/opt/opentorch` belongs to root.
+
 **Purpose:** confirm that a Raspberry Pi can run the controller code and talk to the oven reliably through the same chain as the Mac: FTDI USB-RS232 adapter → oven DE9 → HEXIN RS-232/RS-485 converter → cards and VFD. Only the host changes, so this is a check of the Linux side: the FTDI driver, the 2400 8N1 ↔ 9600 7N2 switching, and the port set-up.
 
 **Time:** about 1 hour, including a 10-minute unattended run.

@@ -80,6 +80,12 @@ if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
     usermod -aG opentorch "$SUDO_USER"
 fi
 
+# The oven's serial adapter belongs to dialout (some images give FTDI devices to plugdev).
+install -m 0644 "$OPT/deploy/udev/70-opentorch-serial.rules" /etc/udev/rules.d/70-opentorch-serial.rules
+udevadm control --reload
+udevadm trigger --subsystem-match=tty --action=add
+udevadm settle || true
+
 # ---- Data ---------------------------------------------------------------------------------
 say "Data in $DATA"
 install -d -o root -g opentorch -m 0750 "$DATA"

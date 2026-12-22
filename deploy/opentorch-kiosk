@@ -10,15 +10,26 @@ URL="${OPENTORCH_KIOSK_URL:-http://127.0.0.1/}"
 SCALE="${OPENTORCH_KIOSK_SCALE:-1.5}"
 PROFILE="$HOME/.cache/opentorch-kiosk"
 
+# Log of this script and Chromium, for faults at boot (a white screen, 2026-12-22).
+# The log of the boot before is kept as .1.
+LOG="$HOME/.cache/opentorch-kiosk.log"
+mkdir -p "$HOME/.cache"
+[ -e "$LOG" ] && mv -f "$LOG" "$LOG.1"
+exec >>"$LOG" 2>&1
+log() { echo "$(date '+%F %T') kiosk: $*"; }
+log "start, URL $URL, scale $SCALE, WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-unset}"
+
 # Wait for the UI service (after a boot it needs some seconds).
 until curl -s -o /dev/null "$URL"; do
     sleep 2
 done
+log "the UI answers"
 
 # Start Chromium again if it stops.
 # --ozone-platform=wayland: through XWayland the window stayed white on the Pi 5 under labwc
 # (Trixie, 2026-12-21).
 while true; do
+    log "start chromium"
     chromium \
         --ozone-platform=wayland \
         --kiosk "$URL" \
@@ -31,6 +42,8 @@ while true; do
         --password-store=basic \
         --disable-features=Translate \
         --overscroll-history-navigation=0 \
-        --disable-pinch
+        --disable-pinch \
+        --enable-logging=stderr
+    log "chromium ended, status $?"
     sleep 2
 done
