@@ -9,6 +9,10 @@
 URL="${OPENTORCH_KIOSK_URL:-http://127.0.0.1/}"
 SCALE="${OPENTORCH_KIOSK_SCALE:-1.5}"
 PROFILE="$HOME/.cache/opentorch-kiosk"
+# The browser cache in RAM ($XDG_RUNTIME_DIR, emptied at each boot). In the profile folder, the
+# cache from before the read-only root was turned on stayed in the read-only layer, and
+# Chromium used an old operator.js after an update (2026-12-22).
+CACHE="${XDG_RUNTIME_DIR:-/tmp}/opentorch-kiosk-cache"
 
 # Log of this script and Chromium, for faults at boot (a white screen, 2026-12-22).
 # The log of the boot before is kept as .1.
@@ -34,6 +38,7 @@ while true; do
         --ozone-platform=wayland \
         --kiosk "$URL" \
         --user-data-dir="$PROFILE" \
+        --disk-cache-dir="$CACHE" \
         --force-device-scale-factor="$SCALE" \
         --noerrdialogs \
         --disable-infobars \
