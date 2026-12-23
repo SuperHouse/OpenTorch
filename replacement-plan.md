@@ -339,12 +339,62 @@ Started 2026-12-18. **Decided 2026-12-18 (Jon):** a **Raspberry Pi 5** (on hand)
 5. **Operator procedure:** start-up, a normal session, a probe pass, shutdown, faults and the E-stop, in strict STE.
 6. **Done test:** a production session from the touchscreen with the vendor PC disconnected, the session in Register, and the watchdog test.
 
+## RGB LED strip (issue #3, planned 2026-12-23)
+
+A strip of addressable RGB LEDs (WS2812B "NeoPixel" class) shows the oven state, so that it can be seen across the room. The stack light cannot show it: it is orange in both HEATING and READY (see "Oven states").
+
+### Decisions (planned 2026-12-23, to confirm by Jon)
+
+- **The strip shows status only. It has no safety function.** The stack light, the heater contactor and the cut-off rules do not change. A fault in the strip or its service has no effect on a session.
+- **A separate service drives it: `opentorch-leds`.** It connects to opentorchd's socket with `subscribe`, the same as the UI, and sets the LEDs from the state. opentorchd does not change. If the service stops, opentorchd and the UI continue. A `subscribe` does not send a heartbeat (only the UI's logged-in pages do), so the strip cannot keep a session going (safety rule 11).
+- **No data, no state.** If the service loses opentorchd (no socket, no event for 10 s), the strip must not continue to show the last state: a green READY that is old is dangerous. It shows the "no data" pattern (below).
+- **The service uses only the state, not the zone values,** in the first version. An optional second version adds progress in HEATING (see step 5).
+
+### Patterns
+
+Each state has a colour and a pattern, so that the state is not shown by colour alone (see "Colours" under "Oven states"). The UI's state colours are for a screen; the LED values are set by eye on the real strip (LEDs are much brighter at the dark end, so gamma correction is needed).
+
+| State   | Colour     | Pattern                                                  |
+|---------|------------|----------------------------------------------------------|
+| OFF     | —          | Off (the oven has no power)                              |
+| IDLE    | Dim white  | Steady, low brightness                                   |
+| HEATING | Orange     | Slow pulse (about 3 s period)                            |
+| READY   | Green      | Steady, full brightness                                  |
+| COOLING | Yellow     | A slow chase in the belt direction (entry → exit)        |
+| FAULT   | Red        | Flash at 2 Hz (below 3 Hz, the photosensitive limit)     |
+| No data | Dim white  | Only the two end LEDs, a slow blink                      |
+
+The brightness is a setting (a strip that is correct in daylight is too bright in a dark room).
+
+### Hardware: options (Jon to decide)
+
+The Pi 5 cannot use the usual `rpi_ws281x` library: its GPIO is on the RP1 chip, and that library uses the PWM/DMA hardware of the older Pis. The options:
+
+| Option                                    | For                                                                                     | Against                                                                         |
+|-------------------------------------------|-----------------------------------------------------------------------------------------|---------------------------------------------------------------------------------|
+| **A. Pi 5 SPI (MOSI, GPIO 10)**           | No more parts than a level shifter. The SPI driver makes the timing, not the CPU.       | A level shifter (3.3 → 5 V, e.g. 74AHCT125) and a cable from the Pi to the strip. |
+| **B. A small board on USB (e.g. ESP32)**  | The timing and the patterns are in the board; it can show "no data" by itself if the Pi stops sending. | Firmware to write and keep; one more device.                                    |
+| **C. WLED on the network**                | A ready-made controller, no firmware.                                                    | Depends on the network; a status light should not need Wi-Fi.                   |
+
+**Recommended: A**, with the strip near the Pi. B is better if the strip must be far from the Pi, or if Jon wants the "no data" display to work also when the Pi has stopped. In all options the strip needs its own 5 V supply: a WS2812B LED takes up to about 60 mA at full white, so 60 LEDs can take 3.6 A. The brightness setting keeps the real current much lower.
+
+Also for Jon: the strip length and the LED type (WS2812B RGB, or SK6812 RGBW for a cleaner white), and where it goes on the oven (along the top of the cover, visible from both ends of the room?).
+
+### Steps
+
+1. **Decisions:** the hardware option, the strip, the position (Jon).
+2. **Service, on the Mac:** `controller/opentorch_leds.py` (or a `leds/` folder). Two parts: a pure function from (state, time) to a list of LED colours, tested without hardware; and an output (SPI, or the board on USB), with a fake output for the simulator. Tests: each state's pattern, the "no data" timeout, a reconnect after opentorchd restarts.
+3. **Deploy:** `deploy/systemd/opentorch-leds.service` (own system user in the group `opentorch` for the socket, and `spi` or `dialout` for the output; hardened as the other units), an `install.sh` option, the settings (length, brightness, LED type) in `/var/lib/opentorch/leds.toml`, and the README.
+4. **Test on the test Pi** with the simulated oven: every state, a `systemctl stop opentorchd` (the strip goes to "no data"), a `kill -9` of the LED service (opentorchd and the UI continue).
+5. **Optional, later:** progress in HEATING (the part of the strip that is lit = the part of the zones already in the READY band), and the chime events (READY, fault) as a short pattern.
+
 ## Hardware to get
 
 - A **USB-RS232 adapter with a genuine FTDI chip** (FT232R or similar) and a real RS-232 transceiver (MAX3232 class, ±5 V or more), with DTR and RTS wired to the DE9. The vendor PC's adapter failed on the 7N2 baud switching (R2 in `vendor-software-issues.md`), so avoid PL2303 and cheap clones.
 - Spare / fallback: a **genuine FTDI USB-RS485 adapter** with hardware direction control (TXDEN). See "Bus connection".
 - A Raspberry Pi 4 or 5, and a 10" HDMI or DSI touchscreen. **Display ordered 2026-12-14:** HOWENS 10" 1920 × 1200 HDMI touchscreen (see "Screen sizes" under the UI design).
 - Later: a relay module (or a dedicated watchdog relay) for the hardware watchdog.
+- Later (issue #3): an addressable RGB LED strip, its 5 V supply, and a 3.3 → 5 V level shifter (or a small USB board); see "RGB LED strip".
 
 ## Bus connection (decided 2026-10-29)
 
