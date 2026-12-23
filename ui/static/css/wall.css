@@ -1,6 +1,7 @@
 /* The wall display (operator_view/wall.html): the operator view's page laid out for a
-   1920 x 1080 screen, read from across the room. No controls: the action button is never
-   shown, and the left column becomes a strip under the chart. */
+   1920 x 1080 screen, read from across the room (a compact version below for a short
+   screen). No controls: the action button is never shown, and the left column becomes a
+   strip under the chart. */
 .op-wall .op-bar {
     height: 96px;
     gap: 24px;
@@ -42,6 +43,30 @@
 .op-wall .op-beltline { font-size: 18px; }
 .op-wall .op-probe { font-size: 26px; }
 .op-wall .op-profile-name { font-size: 22px; }
+
+/* The chart takes the height that is left and never more: with the operator view's
+   min-height of 200 px it drew over the strip below it (the kiosk, 2026-12-23). */
+.op-wall .op-chart-card { overflow: hidden; }
+.op-wall .op-chart { min-height: 0; }
+
+/* A short screen, such as the oven's touchscreen (1280 x 800 CSS px at scale 1.5): the sizes
+   above leave the chart less than 100 px. Smaller bar, tiles and text give it about 200 px. */
+@media (max-height: 960px) {
+    .op-wall .op-bar { height: 72px; gap: 16px; }
+    .op-wall .op-pill { font-size: 24px; padding: 4px 18px; }
+    .op-wall .op-msg { font-size: 20px; }
+    .op-wall .op-brand { font-size: 20px; }
+    .op-wall .op-clock { font-size: 22px; }
+    .op-wall .op-main { gap: 10px; padding: 12px; }
+    .op-wall .op-tile { height: 112px; }
+    .op-wall .op-tile-pv { font-size: 40px; }
+    .op-wall .op-tile-unit { font-size: 18px; }
+    .op-wall .op-tile-name { font-size: 16px; }
+    .op-wall .op-tile-foot { font-size: 14px; }
+    .op-wall .op-beltline { font-size: 15px; }
+    .op-wall .op-probe { font-size: 20px; }
+    .op-wall .op-profile-name { font-size: 18px; }
+}
 
 .wall-note {
     flex: none;
