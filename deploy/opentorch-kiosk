@@ -30,8 +30,10 @@ done
 log "the UI answers"
 
 # The clock. The Pi has no RTC battery, so after a boot the time can be hours wrong until the
-# network time sync. When the sync makes the clock jump while Chromium runs, Chromium's network
-# service stops and the page stays white (2026-12-23: boot at "00:40", sync at 09:26).
+# network time sync. When the sync made the clock jump while Chromium ran, Chromium's network
+# service stopped and the page stayed white (2026-12-23: boot at "00:40", sync at 09:26). The
+# same crash came on 2026-12-24 without a jump, so the jump was probably not the cause (see
+# the network service below), but a start with the right time does no harm.
 # So wait for the sync, for at most 60 s (a site with no network must still get the UI).
 # If Chromium starts before the sync, it is restarted once at the sync.
 synced() { [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = yes ]; }
@@ -46,11 +48,25 @@ else
     log "the clock is not synchronised after 60 s, start without it"
 fi
 
+# The network service. Sometimes Chromium's network service crashes about a minute after the
+# start (2026-12-23 and 12-24, the cause not yet known). Chromium starts a new one, but the page
+# does not load again: it stays white and sends no heartbeats. So when the crash comes in the
+# first CRASH_WATCH_S seconds, restart Chromium. At most MAX_RESTARTS times, so that a crash at
+# every start cannot make a loop.
+CRASH_TEXT="Network service crashed"
+CRASH_WATCH_S=180
+MAX_RESTARTS=3
+restarts=0
+
 # Start Chromium again if it stops.
 # --ozone-platform=wayland: through XWayland the window stayed white on the Pi 5 under labwc
 # (Trixie, 2026-12-21).
+# --remote-debugging-port: Chrome DevTools for the kiosk page, on 127.0.0.1 only. Use it over
+# SSH: ssh -L 9222:localhost:9222 oven@<host>, then open http://localhost:9222 on the Mac
+# (deploy/README.md, "6. Kiosk").
 while true; do
     log "start chromium"
+    start_line=$(wc -l <"$LOG")
     chromium \
         --ozone-platform=wayland \
         --kiosk "$URL" \
@@ -65,8 +81,25 @@ while true; do
         --disable-features=Translate \
         --overscroll-history-navigation=0 \
         --disable-pinch \
+        --remote-debugging-port=9222 \
         --enable-logging=stderr &
     pid=$!
+    if [ "$restarts" -lt "$MAX_RESTARTS" ]; then
+        # Look for the crash in the log lines of this Chromium only.
+        (
+            n=0
+            while [ "$n" -lt "$CRASH_WATCH_S" ] && kill -0 "$pid" 2>/dev/null; do
+                if tail -n +"$((start_line + 1))" "$LOG" | grep -q "$CRASH_TEXT"; then
+                    sleep 2         # let Chromium finish its log lines
+                    log "the network service crashed after the start, restart chromium"
+                    kill "$pid"
+                    break
+                fi
+                sleep 5
+                n=$((n + 5))
+            done
+        ) &
+    fi
     if ! synced; then
         # Restart Chromium (the loop starts it again) when the clock is synchronised.
         (
@@ -82,5 +115,8 @@ while true; do
     fi
     wait "$pid"
     log "chromium ended, status $?"
+    if tail -n +"$((start_line + 1))" "$LOG" | grep -q "$CRASH_TEXT"; then
+        restarts=$((restarts + 1))
+    fi
     sleep 2
 done

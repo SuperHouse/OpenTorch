@@ -172,6 +172,24 @@ stops Chromium's network service and the page stays white (2026-12-23). If the s
 later than 60 s, the script restarts Chromium once at the sync. To recover by hand over SSH:
 `pkill -x chromium` (the script starts it again).
 
+Sometimes Chromium's network service crashes about a minute after the start (2026-12-23 and
+12-24; the cause is not yet known, and the clock jump of 2026-12-23 was probably not it). The
+page then stays white and sends no heartbeats (`ovenctl.py status` shows "Open UIs: 0"). If
+"Network service crashed" comes in the log in the first 3 minutes, the script restarts
+Chromium (at most 3 times after a boot) and writes "the network service crashed after the
+start, restart chromium" to the log.
+
+To look at the kiosk page with Chrome DevTools (for example while the screen is white), on the
+Mac:
+
+```sh
+ssh -N -L 9222:localhost:9222 oven@opentorch-test.local
+```
+
+Then open `http://localhost:9222` in Chrome on the Mac, or add `localhost:9222` under
+"Configure" at `chrome://inspect`, and click "inspect" for the page. The port is on
+127.0.0.1 of the Pi only, but any program on the Pi can use it to control the kiosk.
+
 To check on the Pi: that labwc uses the user's `~/.config/labwc/autostart` (no taskbar), that
 the touch input goes to the right screen, and that the operating system's own keyboard does
 not come up.
