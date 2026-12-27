@@ -269,6 +269,20 @@ Differences from the Pi at the oven:
 To use the panel at the oven later (with the FTDI adapter), run `install.sh --test-device`
 without `--simulated`.
 
+To change between the simulated and the real oven on a test device (only in IDLE or OFF; the
+overlay must be off):
+
+```sh
+sudo /opt/opentorch/deploy/install.sh --test-device --simulated   # simulated oven on
+sudo /opt/opentorch/deploy/install.sh --test-device               # real oven (FTDI adapter)
+systemctl status opentorchd --no-pager | head -n 12               # which mode?
+```
+
+In simulated mode, the status shows `Drop-In: ... simulated.conf` and `opentorchd.py --fake`.
+Keep `--test-device` in both commands. Uploads stay off because `OPENTORCH_UPLOADS=off` stays
+in `/var/lib/opentorch/ui.env` (`install.sh` does not replace an existing `ui.env`), so
+sessions with the real oven are not uploaded from a test device either.
+
 ## Update
 
 1. Wait until the oven is IDLE or OFF. `install.sh` refuses to run during a session or its
