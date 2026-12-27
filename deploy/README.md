@@ -101,6 +101,13 @@ disk.**
 `nofail` lets the Pi boot without the SSD (with SSH, to repair it). The OpenTorch services
 then do not start (`RequiresMountsFor` in their units), and `install.sh` refuses to run.
 
+Use a real SSD (with its own controller, in a good USB 3 enclosure) and the official 27 W
+power supply. Do not use a USB memory stick. On the test Pi a memory stick failed after
+about a week (2026-12-27). Its read errors (`I/O error, dev sda`) made the Pi reboot in a
+loop at the splash screen, and `nofail` did not prevent it. **If the Pi does not boot past the
+splash screen, unplug the data disk.** If it then boots, the data disk is the fault. To see the
+boot messages, remove `quiet splash` from `cmdline.txt` on the SD card's boot partition.
+
 ## 3. Comms check
 
 Do the comms check in `../pi-check.md` before the install, at the oven. After the install,

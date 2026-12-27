@@ -42,6 +42,12 @@ if [ "$TEST_DEVICE" = no ]; then
     mountpoint -q "$DATA" 2>/dev/null ||
         die "$DATA is not mounted. Mount the data SSD first (deploy/README.md, \"2. Data SSD\")"
 fi
+# Also on a test device: an fstab entry for the data disk that is not mounted. The units need
+# that mount (RequiresMountsFor), so they would fail, and the install would write a new ui.env
+# under the mount point, hidden when the disk comes back (2026-12-27: a failed memory stick).
+if findmnt --fstab -n --mountpoint "$DATA" >/dev/null 2>&1 && ! mountpoint -q "$DATA"; then
+    die "/etc/fstab has an entry for $DATA, but nothing is mounted there. Connect the data disk, or remove its line from /etc/fstab (deploy/README.md, \"2. Data SSD\")"
+fi
 
 # A restart of opentorchd sends heat-off. Never do that during a session or its cool-down.
 if systemctl is-active --quiet opentorchd.service; then
