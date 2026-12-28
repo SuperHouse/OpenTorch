@@ -5,10 +5,10 @@
 (function () {
     var tag = document.getElementById('heartbeat-js');
     var url = tag.dataset.url;
-    var page = Math.random().toString(16).slice(2, 14);
+    // The server counts each browser login once (operator_view/views.py, heartbeat).
     function beat() {
         fetch(url, {
-            method: 'POST', body: new URLSearchParams({page: page}), credentials: 'same-origin',
+            method: 'POST', credentials: 'same-origin',
             headers: {'X-CSRFToken': getCookie('csrftoken'), 'Accept': 'application/json'}
         }).catch(function () {});
     }

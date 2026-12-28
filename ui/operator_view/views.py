@@ -7,8 +7,8 @@
   counts, so `heartbeat` needs a login, and so does every command.
 - Stop is sent from any state and is never refused here: the supervisor decides.
 """
+import hashlib
 import json
-import secrets
 
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, JsonResponse, StreamingHttpResponse
@@ -70,7 +70,6 @@ def page_context(request):
         'status': supervisor.status(),
         'chosen': _chosen_profile_context(chosen),
         'heartbeatS': HEARTBEAT_S,
-        'pageId': secrets.token_hex(6),
         'timeZone': device_settings.timezone,
         'beltMmPerMinPerHz': float(device_settings.belt_mm_per_min_per_hz)
         if device_settings.belt_mm_per_min_per_hz else None,
@@ -124,8 +123,11 @@ def history_json(request):
 @login_required
 @require_POST
 def heartbeat(request):
-    page = request.POST.get('page', '')[:32]
-    client = f'ui:{_user_name(request.user)}:{page}'
+    """One client for each browser login (its Django session), not for each page: a page
+    that was left by a click in the menu otherwise stayed in opentorchd's count of open UIs for
+    90 s (2026-12-28: up to 5 with only the kiosk). Two tabs of one browser count once."""
+    browser = hashlib.sha256(request.session.session_key.encode()).hexdigest()[:12]
+    client = f'ui:{_user_name(request.user)}:{browser}'
     return _command('heartbeat', timeout=supervisor.STATUS_TIMEOUT_S, client=client)
 
 

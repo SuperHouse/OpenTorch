@@ -50,7 +50,7 @@
 
     // Safety rule 11: only a logged-in page counts as an open UI.
     function heartbeat() {
-        post(URLS.heartbeat, {page: cfg.pageId}).catch(function () {});
+        post(URLS.heartbeat).catch(function () {});
     }
     // The wall display (cfg.viewOnly) sends none: it must never keep a session going.
     if (!cfg.viewOnly) {

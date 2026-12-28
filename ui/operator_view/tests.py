@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from django.contrib.auth import get_user_model
-from django.test import RequestFactory, TestCase, override_settings
+from django.test import Client as BrowserClient, RequestFactory, TestCase, override_settings
 from django.urls import reverse
 
 from unittest import skipUnless
@@ -111,13 +111,21 @@ class OperatorViewTest(ServiceTestCase):
         self.assertTrue(data['ok'])
         self.assertEqual(data['status']['state'], 'IDLE')
 
-    def test_heartbeat_counts_the_page(self):
-        login(self)
+    def test_heartbeat_counts_each_browser_once(self):
+        user = login(self)
         # The status is the snapshot of the last poll round: the count shows on the next one.
-        self.assertTrue(self.client.post(reverse('oven_heartbeat'), {'page': 'abc'}).json()['ok'])
+        self.assertTrue(self.client.post(reverse('oven_heartbeat')).json()['ok'])
         self.wait(lambda s: s['clients'] == 1)
-        self.client.post(reverse('oven_heartbeat'), {'page': 'def'})     # a second page
+        # Another page of the same browser (a click in the menu) is the same client
+        self.client.post(reverse('oven_heartbeat'))
+        self.client.post(reverse('oven_heartbeat'), {'page': 'an old page'})
+        # A second browser, logged in as the same user
+        other = BrowserClient()
+        other.force_login(user)
+        other.post(reverse('oven_heartbeat'))
         self.wait(lambda s: s['clients'] == 2)
+        time.sleep(1.5)                                     # a few more poll rounds
+        self.assertEqual(self.wait(lambda s: True)['clients'], 2)
 
     def test_start_needs_a_chosen_profile(self):
         login(self)
