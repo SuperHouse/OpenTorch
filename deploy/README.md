@@ -4,9 +4,16 @@ This folder installs OpenTorch on the Raspberry Pi 5 at the oven: the supervisor
 (`opentorchd`), the browser UI, the timers for Register, and the kiosk on the touchscreen.
 Phase 5 in `../replacement-plan.md` gives the steps and the decisions.
 
-**Status (2026-12-18):** written and checked on a Mac only (shell syntax, the UI with
-`DEBUG=False` under Daphne, both test suites on Python 3.13). **Not yet tried on the Pi.**
-Correct this file when a step is different on the real Pi.
+**Status (2026-12-28):** in use on the test Pi (`opentorch-test`: a Pi 5 with 4 GB, Raspberry
+Pi OS Trixie on an SD card, a USB memory stick as the data disk, the final 10.1" 1920 x 1200
+touchscreen), on the real oven since 2026-12-27. Steps 1 to 7 work on it; the read-only root
+(step 7) is off while the UI is still being changed. Not yet done: the live controller (host
+`opentorch`), the hardware watchdog, and the operator procedure (Phase 5, steps 4 to 6, in
+`../replacement-plan.md`). Correct this file when a step is different on the real Pi.
+
+**After every `git pull`, run `install.sh`.** The pull updates the OpenTorch code, but only
+`install.sh` updates the Python packages in the venvs (for example a new `register-satellite`
+tag: on 2026-12-28 the Pi still had the old one after a pull and a reboot).
 
 ## Files
 
@@ -67,7 +74,7 @@ Members of the group `opentorch` can use the socket (`ovenctl.py`) and read the 
 ## 2. Data SSD
 
 The root filesystem becomes read only (step 7), so the session logs, the UI database and the
-settings are on a **USB SSD**, mounted at `/var/lib/opentorch` (decided 2026-12-18; a second
+settings are on a **USB SSD** (or a USB memory stick, see below), mounted at `/var/lib/opentorch` (decided 2026-12-18; a second
 partition on the SD card needs Linux before the first boot, because the current Raspberry Pi
 OS grows its root partition at the first boot).
 
@@ -77,14 +84,18 @@ ports together to 600 mA, which is not enough for most SSDs.
 **CAUTION: the next commands erase the disk. Make sure that you have the SSD, not another
 disk.**
 
-1. Connect the SSD to a blue USB 3 port.
+1. Connect the SSD to a blue USB 3 port. If the desktop mounts it (a disk used before), unmount
+   it first: `sudo umount /dev/sda?*`.
 2. Find its name. **Expected:** one disk of the SSD's size, usually `sda`, with no mount
    point:
    ```sh
    lsblk -o NAME,SIZE,MODEL,MOUNTPOINTS
    ```
-3. Make one ext4 partition with the label `opentorch-data` (here for `sda`):
+3. Make one ext4 partition with the label `opentorch-data` (here for `sda`). The `wipefs`
+   lines remove what a disk used before still holds (for example an installer image):
    ```sh
+   sudo wipefs -a /dev/sda?*
+   sudo wipefs -a /dev/sda
    sudo parted /dev/sda --script mklabel gpt mkpart data ext4 0% 100%
    sudo mkfs.ext4 -L opentorch-data /dev/sda1
    ```
@@ -101,9 +112,10 @@ disk.**
 `nofail` lets the Pi boot without the SSD (with SSH, to repair it). The OpenTorch services
 then do not start (`RequiresMountsFor` in their units), and `install.sh` refuses to run.
 
-Use a real SSD (with its own controller, in a good USB 3 enclosure) and the official 27 W
-power supply. Do not use a USB memory stick. On the test Pi a memory stick failed after
-about a week (2026-12-27). Its read errors (`I/O error, dev sda`) made the Pi reboot in a
+A real SSD (with its own controller, in a good USB 3 enclosure) with the official 27 W
+power supply is the better choice. A USB memory stick works, and the test Pi uses one since
+2026-12-27 (SSDs cost too much at present, Jon), but it is less reliable: on the test Pi the
+first memory stick failed after about a week (2026-12-27). Its read errors (`I/O error, dev sda`) made the Pi reboot in a
 loop at the splash screen, and `nofail` did not prevent it. **If the Pi does not boot past the
 splash screen, unplug the data disk.** If it then boots, the data disk is the fault. To see the
 boot messages, remove `quiet splash` from `cmdline.txt` on the SD card's boot partition.
@@ -227,6 +239,9 @@ With the overlay on, every change outside `/var/lib/opentorch` is lost at the ne
 This includes the kiosk's browser profile, so an operator must log in again after a boot.
 
 ## Test device (EDATEC CM4 panel)
+
+**Not used (2026-12-21):** the test Pi 5 (`opentorch-test`) took its place. This section is
+kept in case the panel is needed again.
 
 For tests away from the oven (2026-12-18): an EDATEC 10.1" panel PC with a Compute Module 4
 (ED-HMI2020-101C). It is a Pi 4 class computer with a 1280 x 800 touchscreen, the size of

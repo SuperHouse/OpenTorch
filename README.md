@@ -4,7 +4,7 @@ An Open Source replacement control system for the **Torch R350** reflow oven. Ac
 
 ![R350 heater zones](media/zone-positions.svg)
 
-Torch reflow ovens are very well made, with solid mechanical structure, well engineered parts, and a robust electrical system using good quality Modbus modules, 40A rated SSRs, braided cable for the high-current loads, genuine Schneider Electric contactors, and Meanwell power supplies. Torch didn't skimp on quality! You can see it everywhere in the hardware. And the chassis is HEAVY. Rock solid.
+Torch reflow ovens are very well made, with solid mechanical structure, well engineered parts, and a robust electrical system using good quality Modbus modules, 25A rated SSRs, braided cable for the high-current loads, genuine Schneider Electric relays, and Meanwell power supplies. Torch didn't skimp on quality! You can see it everywhere in the hardware. And the chassis is HEAVY. Rock solid.
 
 ![Modbus cards](media/torch-r350-modbus.jpg)
 
@@ -22,54 +22,89 @@ Just using the software it's common to have it lose the ability to connect to it
 
 This project is a result of my work to reverse-engineer the control system and build my own, so that I can control the oven directly using a simple touch-screen interface without requiring the external Windows PC to be connected.
 
-My current plan is to use a Raspberry Pi with a touchscreen and a USB-RS232 converter connected to the oven's onboard RS232-RS485 converter. My testing so far has been using Python running on a Mac, so moving to a Pi would be a simple switch. However, I'm also considering trying to get it working on an ESP32-S3 with a 7" touchscreen, which would be a lower cost and potentially more stable system because it wouldn't need an SD card, and it could be powered down at any time without a problem.
+The new controller is a **Raspberry Pi 5** with a 10.1" touchscreen and an FTDI USB-RS232 adapter, plugged into the oven's own RS232 port in place of the Windows PC. The oven's internal RS232-RS485 converter stays, so the oven needs zero modifications: the new system is a plug-and-play replacement for the PC. I considered an ESP32 with a touchscreen instead, but chose the Pi because the same Python code runs on it unchanged and a browser UI can also be opened from any computer on the network.
 
-I expect that I will probably complete the development using Python on my Mac, then transfer to running it on a Pi because the code could work unchanged, and consider moving it all to an ESP32 as a future stretch goal.
+I built OpenTorch for my own oven, and I share it openly in case it helps others. It is written for how we work at SuperHouse: for example, operators log in with their accounts in our production system ("Register"), and reflow profiles and session logs are stored there. Other R350 owners could use the protocol notes and the controller service as they are, but the UI would need changes to work without Register.
 
-An alternative would be to go straight to RS485 and connect internally to the oven's bus, which I've already done using a logic analyser when reverse-engineering the control system. However, my goal is to make this new control system a direct plug-and-play replacement for the Windows PC with zero modifications to the oven.
+## How it works
+
+```
+ Touchscreen (kiosk)     Browser on the LAN
+          \                    /
+           opentorch-ui (Django web UI) <----> Register (login, profiles, session logs)
+                    |
+              Unix socket
+                    |
+           opentorchd (supervisor: safety rules, oven states, session logs)
+                    |
+     FTDI USB-RS232 -> oven RS232 port -> oven's RS232-RS485 converter
+                    |
+     12 zone cards + 4 probe cards (Modbus RTU 2400) + conveyor VFD (Modbus ASCII 9600 7N2)
+```
+
+- **`opentorchd`** is the only program that uses the serial port. It runs the safety rules, sends heat-off on every exit, keeps the conveyor running until the oven is cool, and writes a log of every session. It stops a session if no logged-in UI has been open for 5 minutes.
+- **`opentorch-ui`** shows live zone tiles and a chart, starts and stops sessions, lets the operator tune a profile on the oven, and measures probe passes against the solder paste's target curve.
+- **`ovenctl.py`** is a command line client of the same service.
 
 ## Status
 
 - **DONE: Protocol documentation.** Determined from the PC software logs and live RS485 bus captures using a Saleae logic analyser. Found 12 zone cards and 4 profile-thermocouple cards use Modbus RTU at 2400 baud with some non-standard quirks. The conveyor drive (Delta VFD-L) uses Modbus ASCII at 9600 7N2. All of these share one bus, which requires dynamic speed changes on the bus to address different modules and relies on checksum failures to prevent misdirected messages. Ideally this would be split into two buses, but my goal is to retain the original oven hardware unchanged and work within its quirks.
-- **DONE: Replacement Phase 0.** A read-only probe tool has been fully tested against both a simulated oven and my real R350 oven. It can see the state of zone modules, reading their setpoints and other attributes. It can also read from the external temperature-profiling thermocouples.
-- **DONE: Replacement Phase 1.** Extended the probe tool to allow sending control messages to the various Modbus modules in the oven. Each individual zone has been tested and controlled, along with the VFD for the conveyor motor and the four profiling temperature sensors. The power interlock off zone 1 has been implemented in the code so that other zones can be heated without heating zone 1. Zone locations have been mapped.
-- **DONE: Replacement Phase 2.** Rewriting the basic oven simulator to replicate the full oven behaviour, using logged data from the actual oven to implement the responses.
-- **IN PROGRESS: Replacement Phase 3.** Rewriting the previously-tested probe tool so that it can run as an oven control service with an internal state machine, implement safety rules, log data, set reflow profiles, and be controlled from a CLI.
-- **NOT STARTED: Replacement Phase 4.** Create a web UI that can interact with the oven control service, to provide a GUI with live charts, profiles, external probe capture, and fault display.
-- **NOT STARTED: Replacement Phase 5.** Simplify setup and deployment with a process that runs the service on a Pi with autostart, a hardware watchdog, and documented procedures.
+- **DONE: Replacement Phase 0.** A read-only probe tool, tested against both a simulated oven and my real R350 oven. It reads the state of the zone modules, the profiling thermocouples and the conveyor drive.
+- **DONE: Replacement Phase 1.** Control messages to every module in the oven. Each zone has been heated and mapped to its position in the oven. Zone 1 turned out to switch the heater contactor for the whole oven, so it is also the master cut-off.
+- **DONE: Replacement Phase 2.** An oven simulator, using logged data from the real oven, so that the code and the UI can be developed and tested without the oven.
+- **DONE: Replacement Phase 3.** The oven control service (`opentorchd`) with its state machine (OFF, IDLE, HEATING, READY, COOLING, FAULT), safety rules, session logs and command line. Tested on the oven, including full heat-ups to reflow temperatures.
+- **DONE: Replacement Phase 4.** The web UI: live zone tiles and chart, start/stop, profiles synced from Register, tuning on the oven, probe passes compared with the paste's target curve, session history uploaded to Register, an on-screen keyboard, dark mode, and a wall display.
+- **IN PROGRESS: Replacement Phase 5.** Running on the Pi at the oven.
+  - Done: the install script, services and kiosk; the read-only root file system, so a power cut is safe; sessions on the real oven from the touchscreen.
+  - Still to do: a hardware watchdog relay in the heater contactor circuit, so that the heaters drop out if the Pi or the service stops; a written operator procedure; and the final production test.
+- **IN PROGRESS: Reflow profile for our solder paste** (AIM M8 no-clean SAC305). 11 probe passes on 2026-12-27 and 12-28 tuned the zone temperatures and belt speed. The current settings give a 233 °C peak with every other measure inside the paste maker's window, except the time above liquidus (106 s, against 90 s). Next is a test with a real populated board.
+- **Planned:** belt speed set in mm/min instead of VFD Hz ([#8](https://github.com/SuperHouse/OpenTorch/issues/8)), an RGB LED strip to show the oven state ([#3](https://github.com/SuperHouse/OpenTorch/issues/3)), MQTT reporting ([#2](https://github.com/SuperHouse/OpenTorch/issues/2)), Aiko Services support ([#9](https://github.com/SuperHouse/OpenTorch/issues/9)), simulated mode from the UI ([#4](https://github.com/SuperHouse/OpenTorch/issues/4)), and a way to shut down the Pi from the UI ([#6](https://github.com/SuperHouse/OpenTorch/issues/6)).
+
+Work is planned in [GitHub Issues](https://github.com/SuperHouse/OpenTorch/issues).
 
 ## Documents
 
-| File | Contents |
-|---|---|
-| [CLAUDE.md](CLAUDE.md) | The main technical notes: hardware survey, protocol and register map, capture results, and open questions. Start here for detail. |
-| [replacement-plan.md](replacement-plan.md) | Architecture, safety requirements, phases, and hardware for the replacement controller. |
-| [vendor-software-issues.md](vendor-software-issues.md) | Problems found with the original software, with evidence. |
-| [capture-checklist.md](capture-checklist.md) | How to record bus traffic with a logic analyser while the original software runs. |
-| [controller/README.md](controller/README.md) | Setting up and running the controller code. |
+| File                                                   | Contents                                                                                                                                       |
+|--------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------|
+| [CLAUDE.md](CLAUDE.md)                                 | The main technical notes: hardware survey, protocol and register map, test results, profile tuning, and open questions. Start here for detail. |
+| [replacement-plan.md](replacement-plan.md)             | Architecture, safety requirements, oven states, UI design, Register integration and phases.                                                    |
+| [vendor-software-issues.md](vendor-software-issues.md) | Problems found with the original software, with evidence.                                                                                      |
+| [controller/README.md](controller/README.md)           | Setting up and running the controller service, the command line and the profile report.                                                        |
+| [ui/README.md](ui/README.md)                           | The web UI: set-up, screens, and how it works with Register.                                                                                   |
+| [deploy/README.md](deploy/README.md)                   | Installing everything on the Raspberry Pi, updates, the kiosk, and the read-only root.                                                         |
+| [pi-check.md](pi-check.md)                             | A one-off check of the serial connection from the Pi to the oven.                                                                              |
+| [capture-checklist.md](capture-checklist.md)           | How to record bus traffic with a logic analyser while the original software runs.                                                              |
 
 ## Layout
 
 ```
-controller/         Replacement controller (Python): oven/ package, probe.py, tests/
-tools/              decode_capture.py: decodes Saleae Logic 2 captures of the bus
+controller/         The oven control service and tools (Python): oven/ package, opentorchd.py,
+                    ovenctl.py, probe.py, profile_report.py, tests/, and logs/ of our oven runs
+ui/                 The web UI (Django)
+deploy/             Install script, systemd units and kiosk set-up for the Raspberry Pi
+design/             The UI design sketches
+tools/              decode_capture.py (decodes Saleae Logic 2 captures of the bus), mdb_dump/
+media/              Images and diagrams for the documents
 R350 Capture/       Logic analyser captures of the original software talking to the oven
 R350 Screenshots/   Screenshots of the original software
-Resources/          Manuals, datasheets and photos of the oven internals
+Resources/          Datasheets and photos of the oven internals
 ```
 
-## Quick start
+## Quick start (simulated oven)
+
+The controller and the UI can run on any computer with the simulated oven. Python 3.11 or later.
 
 ```sh
 cd controller
-python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt
-python3 -m unittest
-python3 probe.py --fake        # simulated oven
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python -m unittest
+.venv/bin/python opentorchd.py --fake       # the service, with the simulated oven
 ```
+
+Then start the UI in a second terminal: see [ui/README.md](ui/README.md). The UI needs a Register server for logins. To run the real oven on a Pi, follow [deploy/README.md](deploy/README.md).
 
 ## Safety warning!
 
-This software drives a 7.8kW oven on 3-phase mains. Only one master may be on the oven's bus at a time: disconnect the vendor PC before connecting a replacement controller. The heater cards keep heating at their last command if the controller stops, so never leave the oven running unattended.
+This software drives a 7.8kW oven on 3-phase mains. Only one master may be on the oven's bus at a time: disconnect the vendor PC before connecting a replacement controller. The heater cards keep heating at their last command if the controller stops. The service sends heat-off whenever it stops normally, but until the hardware watchdog is fitted, a crashed or unplugged Pi can leave the heaters on. Never leave the oven running unattended.
 
 **Know where the e-stop is at all times!**

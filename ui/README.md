@@ -9,9 +9,10 @@ The UI does not touch the serial port. The supervisor (`opentorchd`, in `../cont
 the port, and the UI talks to it only through `controller/oven/client.py`. The design is
 in `../replacement-plan.md` ("UI design", "Screens" and "Register integration").
 
-## Status (2026-12-18)
+## Status (2026-12-28)
 
-Phase 4, steps 1 to 6: the skeleton, the profile sync from Register, the operator view, the
+In use on the test Pi with the real oven since 2026-12-27 (`../deploy/README.md`). Phase 4,
+steps 1 to 6: the skeleton, the profile sync from Register, the operator view, the
 session history with the uploads to Register, tuning, and the rest of the screens (settings
 with the supervisor's limits, the on-screen keyboard, probe passes, the wall display and dark
 mode).
@@ -34,6 +35,17 @@ mode).
   probe passes, the wall display, the on-screen keyboard and dark mode (see "Step 6 screens"
   below).
 - All front-end files are kept in `static/vendor/` (no CDN). See its README.
+
+Changed since then:
+- The chart shows the last 30 minutes in every state, from opentorchd's history (issue #7,
+  2026-12-22).
+- Zone tiles: the border is orange while a heating zone is more than the READY band (10 °C)
+  from its SV, and green inside it (issue #10, 2026-12-28); the temperature is in the middle
+  of the tile (issue #11, 2026-12-28).
+- One login no longer logs out the same user's other browsers (`register-satellite` 0.1.1,
+  2026-12-28), and the count of open UIs counts each browser login once.
+- Probe passes skip the readings just after the probe is plugged in again, and a pass ends
+  when T1 falls below 100 °C after its peak (2026-12-28; see "Probe passes" below).
 
 ## Set-up on the Pi
 
@@ -117,7 +129,8 @@ scroll sideways. The design is under "Screens" in `../replacement-plan.md`.
   heater output. Tap a tile to show its SV line on the chart.
 - **Chart:** the zones and the probes T1 to T4 for the last 30 minutes. When the page opens,
   the history comes from the session log (`/oven/history/`).
-- **Safety rule 11:** the page sends a heartbeat every 15 s. Only a logged-in page counts.
+- **Safety rule 11:** the page sends a heartbeat every 15 s. Only a logged-in page counts,
+  and each browser login counts once (all its tabs together).
   With no heartbeat for 5 minutes, opentorchd stops the session. "Log out" during a session
   asks first, and the login page tells when the session will stop.
 - **While heating,** the chosen profile and the settings cannot be changed.
@@ -228,16 +241,20 @@ The Tune page (`/tune/<id>/`) is the dashboard with the draft card in place of t
 
 **Probe passes** (calibration). Nobody records a pass by hand (Jon, 2026-12-18): the UI finds
 each pass in the session log by itself, with the code of `controller/profile_report.py`. A pass
-is a rise of probe T1 through 40 °C that reaches 100 °C or more.
+is a rise of probe T1 through 40 °C that reaches 100 °C or more. It ends when T1 falls below
+100 °C after its peak (`END_C`; the board leaves the oven at about 100 °C and then cools slowly
+on the conveyor). A new pass needs T1 below 40 °C first. The readings of 20 s after an open
+probe are skipped (the card's filter comes down from about 1360 °C when the probe is plugged
+in again).
 
 - Open them from "Probe passes" on the Logs page, or from the link on the Probes card of the
   dashboard during a session (`/sessions/<log>/passes/`).
 - The page shows the chart of the pass against the target curve of the paste profile, and a
   table of the measures (ramp, soak, time above liquidus, peak, 40 °C to peak, cooling) with
   the target and the difference. For a draft session it names the revision that ran.
-- **Save** or **Discard** each pass. Only a complete pass (the probe back below 40 °C, or the
-  session ended) can be saved. A saved pass goes to Register (see "Session history"). An
-  uploaded pass cannot be changed.
+- **Save** or **Discard** each pass. Only a complete pass (the probe below 100 °C after its
+  peak, or the session ended) can be saved. A saved pass goes to Register (see "Session
+  history"). An uploaded pass cannot be changed.
 
 **Wall display** (`/wall/`, "Wall display" in the menu): the
 dashboard for a large screen, dark, with no buttons. It needs
