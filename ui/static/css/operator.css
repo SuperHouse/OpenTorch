@@ -622,6 +622,7 @@ html[data-theme="dark"] .op[data-state="CONNECTING"] { --op-bar-bg: #0d0f14; }
     font-size: 34px;
     font-weight: 600;
     line-height: 1;
+    align-self: center;    /* issue #11: in the middle, also on the wide Z9 tile */
 }
 
 .op-tile-unit {
