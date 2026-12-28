@@ -34,6 +34,6 @@
  "end_text": "stop by jon@superhouse.tv",
  "misses": 0,
  "changes": [],
- "log_closed": false,
+ "log_closed": true,
  "simulated": false
 }

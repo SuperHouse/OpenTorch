@@ -428,6 +428,16 @@ class PassTest(LogDirTestCase):
         self.assertFalse(ProbePass.objects.exists())
         self.assertEqual(r.status_code, 302)
 
+    def test_over_below_100(self):
+        """2026-12-28: the board leaves the oven at about 100 °C and cools slowly on the
+        conveyor; the pass is over below 100 °C, in a session that is still running."""
+        from . import passes
+        self.write(pass_rows(tail_c=80), heat_off_s=None, end_reason=None, log_closed=False)
+        [found] = passes.find(records.read('session-20261218-144002.csv'))
+        self.assertTrue(found.complete)
+        self.assertLess(found.trace[-1][1], 100)
+        self.assertGreaterEqual(found.trace[-2][1], 100)
+
     def test_page_save_discard(self):
         self.write(pass_rows() + pass_rows(start=1500, peak=235))
         url = reverse('oven_sessions:passes', args=['session-20261218-144002.csv'])

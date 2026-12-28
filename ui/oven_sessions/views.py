@@ -243,7 +243,7 @@ def pass_decide(request, log_name):
     if existing and existing.upload_state == ProbePass.Upload.UPLOADED:
         messages.error(request, 'This pass is in Register already: it cannot be changed here.')
     elif action == 'save' and not found.complete:
-        messages.error(request, 'The pass is not over yet: wait until the probe is below 40 °C.')
+        messages.error(request, 'The pass is not over yet: wait until the probe is below 100 °C.')
     elif action in ('save', 'discard'):
         saving = action == 'save'
         ProbePass.objects.update_or_create(log_name=log_name, start_s=key, defaults={

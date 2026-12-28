@@ -37,7 +37,8 @@
                     through when the zone temperatures are steady. The oven does not have to be
                     READY: a zone that its neighbours hold away from its SV keeps the oven in
                     HEATING, and a pass then shows what the board sees. A pass shows here when T1
-                    has gone above 40 °C and reached 100 °C.
+                    has gone above 40 °C and reached 100 °C; it is over when T1 has fallen below
+                    100 °C again. Before the next pass, let the board cool below 40 °C.
                 </p>
             </div>
         </div>
@@ -97,7 +98,7 @@
                             {% elif stored.state == 'DISCARDED' %}
                                 <b>Discarded</b> by {{ stored.by }}.
                             {% elif not found.complete %}
-                                <b>The pass is not over yet.</b> <span class="text-body-secondary">It can be saved when T1 is below 40 °C.</span>
+                                <b>The pass is not over yet.</b> <span class="text-body-secondary">It can be saved when T1 is below 100 °C.</span>
                             {% else %}
                                 <span class="text-body-secondary">Save it to keep it with the session in Register, or discard it.</span>
                             {% endif %}

@@ -122,6 +122,20 @@ class TestProfileReport(unittest.TestCase):
         self.assertEqual(len(passes), 1)
         self.assertAlmostEqual(pr_.analyse(trace, *passes[0])["peak"], 242, delta=1)
 
+    def test_pass_ends_below_100(self):
+        """2026-12-28: the board leaves the oven at about 100 °C and then cools slowly on the
+        end of the conveyor; the pass must end there, not at 40 °C."""
+        slow = GOOD[:9] + [(330, 120), (345, 95), (600, 70)]          # never below 40 in the log
+        write_log(self.path, slow)
+        trace = pr_.read_trace(self.path, "T1")
+        (start, peak, end), = pr_.find_passes(trace, 100)
+        self.assertLess(trace[end][1], pr_.END_C)
+        self.assertLess(trace[end][0], 100 + 345)                     # at the exit, not at the log's end
+        self.assertGreaterEqual(trace[end - 1][1], pr_.END_C)
+        m = pr_.analyse(trace, start, peak, end)
+        self.assertAlmostEqual(m["peak"], 242, delta=1)
+        self.assertAlmostEqual(m["tal"], 68, delta=3)
+
     def test_two_passes(self):
         write_log(self.path, GOOD + [(450, 25), (470, 40)] +
                   [(t + 470, v) for t, v in GOOD[1:]])

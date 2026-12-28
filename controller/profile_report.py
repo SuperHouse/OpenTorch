@@ -5,7 +5,8 @@
 
 Reads a session log written by ovenctl.py (it logs T1-T4 on every poll), finds
 each pass of the probe through the oven (the probe rises above 40 °C from
-below and goes on to at least --min-peak), and prints, for each pass, the
+below and goes on to at least --min-peak; the pass ends when the probe falls
+below END_C after its peak), and prints, for each pass, the
 measured profile, the target from the curve, and the difference. Register's
 session page shows the same comparison (ReflowProfile.targets() there).
 
@@ -28,6 +29,9 @@ import sys
 from dataclasses import dataclass
 
 OPEN_PV = 400          # °C; above this the probe is open or not plugged in
+END_C = 100            # °C; a pass ends when the probe falls below this after its peak.
+                       # Not 40 °C (changed 2026-12-28): the board leaves the oven at about
+                       # 100 °C and then cools slowly on the end of the conveyor.
 SETTLE_S = 20.0        # s; readings this soon after an open reading are skipped
 START_C = 25           # °C; the start of every target curve, as in Register
 SLOPE_WINDOW = 10.0    # s; ramp and cooling rates are measured over this span
@@ -130,7 +134,9 @@ def steepest(trace, start, end, sign):
 def find_passes(trace, min_peak):
     """[(start index, peak index, end index)]: the probe rises through 40 °C
     from below and reaches at least min_peak before it falls below 40 °C
-    again (or the trace ends)."""
+    again. The pass ends at the first reading below END_C after the peak (or
+    where the probe falls below 40 °C, or the trace ends). A new pass needs the
+    probe below 40 °C first."""
     passes = []
     i = 1
     while i < len(trace):
@@ -140,7 +146,8 @@ def find_passes(trace, min_peak):
                 j += 1
             peak = max(range(i, j + 1), key=lambda k: (trace[k][1], -k))
             if trace[peak][1] >= min_peak:
-                passes.append((i - 1, peak, j))
+                end = next((k for k in range(peak + 1, j + 1) if trace[k][1] < END_C), j)
+                passes.append((i - 1, peak, end))
             i = j + 1
         else:
             i += 1

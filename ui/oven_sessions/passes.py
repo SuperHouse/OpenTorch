@@ -1,7 +1,7 @@
 """Probe passes: found in a session log by themselves (decided 2026-12-18, no Record / End
 buttons), with the code of controller/profile_report.py, and compared with the paste
 profile's target curve. A pass is a rise of probe T1 through 40 °C that reaches at least
-MIN_PEAK before it falls below 40 °C again. The operator saves or discards each pass on the
+MIN_PEAK; it ends when T1 falls below profile_report.END_C (100 °C) after its peak. The operator saves or discards each pass on the
 calibration screen; a saved pass goes to Register (uploads.py)."""
 from dataclasses import dataclass
 
@@ -28,7 +28,7 @@ class Found:
     start_s: float          # elapsed_s in the log
     end_s: float
     peak_s: float
-    complete: bool          # the probe is back below 40 °C, or the session has ended
+    complete: bool          # the probe is below END_C after its peak, or the session has ended
     revision: int | None    # the draft revision that ran at 40 °C, None if not a draft
     measures: dict          # profile_report.analyse()
     trace: list             # [(elapsed s, °C)] of the pass
@@ -95,7 +95,7 @@ def find(session, target=None):
     found = []
     for n, (s, p, e) in enumerate(report.find_passes(trace, MIN_PEAK), 1):
         m = report.analyse(trace, s, p, e, target)
-        complete = e < len(trace) - 1 or session.ended
+        complete = e < len(trace) - 1 or trace[e][1] < report.END_C or session.ended
         found.append(Found(n=n, start_s=trace[s][0], end_s=trace[e][0], peak_s=trace[p][0],
                            complete=complete, revision=revision_at(session, m['t40'] or trace[s][0]),
                            measures=m, trace=trace[s:e + 1]))
