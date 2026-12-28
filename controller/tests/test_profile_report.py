@@ -101,6 +101,27 @@ class TestProfileReport(unittest.TestCase):
         trace = pr_.read_trace(self.path, "T1")
         self.assertTrue(all(v < 400 for _, v in trace))
 
+    def test_readings_just_after_an_open_probe_skipped(self):
+        """2026-12-28: the probe was unplugged during the cooling (its cable is too short) and
+        plugged in again; the card's filter gave 376 °C after it, which became the peak."""
+        down = [(t, round(curve(GOOD, t))) for t in range(0, 300, 3)]   # GOOD to about 81 °C
+        after = [(310, 1041, "open"), (313, 1360, "open"), (330, 1360, "open"),
+                 (333, 376, ""), (336, 120, ""), (339, 60, ""), (360, 41, ""), (365, 39, "")]
+        with open(self.path, "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["time", "elapsed_s", "state", "device", "pv", "out", "sv", "note"])
+            for t, pv in down:
+                w.writerow(["10:00:00.000", t, "heat", "T1", pv, 100, "", ""])
+            for t, pv, note in after:
+                w.writerow(["10:00:00.000", t, "cooling", "T1", pv, 0 if note else 100, "", note])
+        trace = pr_.read_trace(self.path, "T1")
+        self.assertNotIn(376, [v for _, v in trace])
+        self.assertNotIn(120, [v for _, v in trace])                    # 6 s after: still settling
+        self.assertIn(41, [v for _, v in trace])                        # 30 s after: kept
+        passes = pr_.find_passes(trace, 100)
+        self.assertEqual(len(passes), 1)
+        self.assertAlmostEqual(pr_.analyse(trace, *passes[0])["peak"], 242, delta=1)
+
     def test_two_passes(self):
         write_log(self.path, GOOD + [(450, 25), (470, 40)] +
                   [(t + 470, v) for t, v in GOOD[1:]])

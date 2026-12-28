@@ -9,7 +9,11 @@ below and goes on to at least --min-peak), and prints, for each pass, the
 measured profile, the target from the curve, and the difference. Register's
 session page shows the same comparison (ReflowProfile.targets() there).
 
-Readings with the open-thermocouple flag, or above 400 °C, are skipped.
+Readings with the open-thermocouple flag, or above 400 °C, are skipped, and so
+are the readings of the next SETTLE_S seconds: after the probe is plugged in
+again, the card's filter still comes down from about 1360 °C (376 °C on
+2026-12-28, when a short probe cable was unplugged and plugged in again during
+the cooling).
 Times between samples are interpolated, so crossing times are good to about
 a second at the usual ~2.5 s poll period.
 
@@ -24,6 +28,7 @@ import sys
 from dataclasses import dataclass
 
 OPEN_PV = 400          # °C; above this the probe is open or not plugged in
+SETTLE_S = 20.0        # s; readings this soon after an open reading are skipped
 START_C = 25           # °C; the start of every target curve, as in Register
 SLOPE_WINDOW = 10.0    # s; ramp and cooling rates are measured over this span
 
@@ -55,8 +60,10 @@ M8_SAC305 = Target(
 
 
 def read_trace(path, probe, t_from=None, t_to=None):
-    """[(elapsed s, PV)] for the probe, skipping open readings."""
+    """[(elapsed s, PV)] for the probe, skipping open readings and the readings
+    of SETTLE_S after one (the card's filter)."""
     trace = []
+    last_open = None
     with open(path, newline="") as f:
         for row in csv.DictReader(f):
             if row["device"] != probe or row["state"] == "event":
@@ -66,6 +73,9 @@ def read_trace(path, probe, t_from=None, t_to=None):
             except ValueError:
                 continue                       # no reply
             if row["note"] == "open" or pv > OPEN_PV:
+                last_open = t
+                continue
+            if last_open is not None and t - last_open < SETTLE_S:
                 continue
             if (t_from is not None and t < t_from) or (t_to is not None and t > t_to):
                 continue
