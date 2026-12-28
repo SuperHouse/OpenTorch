@@ -353,6 +353,25 @@ class TestService(ServiceCase):
         self.assertTrue(start.result(10)["ok"])
         self.assertEqual(len(list((self.dir / "logs").glob("*.csv"))), 2)   # a log per session
 
+    def test_zone_in_band(self):
+        """Issue #10: while heating, each zone of the session says whether its PV is within
+        ready_band of its SV; zones not in the session, and every zone when not heating, do not."""
+        self.start_service()
+        self.oven.heat_step = 0
+        self.oven.cards[53][pr.PV] = 55              # Z3: 5 °C under SV 60
+        self.oven.cards[54][pr.PV] = 20              # Z4: 40 °C under SV 60
+        self.client.request("start", profile=profile(z3=60, z4=60))
+        st = self.wait(lambda s: s["heating"] and s["zones"]["Z4"]["sv"] == 60
+                       and "in_band" in s["zones"]["Z4"])
+        self.assertIs(st["zones"]["Z3"]["in_band"], True)
+        self.assertIs(st["zones"]["Z4"]["in_band"], False)
+        self.assertNotIn("in_band", st["zones"]["Z5"])
+        self.oven.cards[54][pr.PV] = 51              # 9 °C under: inside the 10 °C band
+        self.wait(lambda s: s["zones"]["Z4"].get("in_band") is True)
+        self.client.request("stop")
+        st = self.wait(lambda s: not s["heating"])
+        self.assertNotIn("in_band", st["zones"]["Z3"])
+
     def test_fault_and_reset(self):
         self.start_service(limits=Limits(belt_cool_pv=25))
         self.client.request("start", profile=profile(z3=60))

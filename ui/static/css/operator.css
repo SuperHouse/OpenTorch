@@ -24,6 +24,8 @@
     --op-btn-dark-bg: #1f2937;
     --op-btn-dark-fg: #ffffff;
     --op-error-bg: #fef2f2;
+    --op-band-out: #F97316;
+    --op-band-in: #16A34A;
 
     position: fixed;
     inset: 0;
@@ -55,6 +57,8 @@ html[data-theme="dark"] .op {
     --op-btn-dark-bg: #e5e7eb;
     --op-btn-dark-fg: #111827;
     --op-error-bg: #3b1d1d;
+    --op-band-out: #fb923c;
+    --op-band-in: #4ade80;
     color-scheme: dark;
 }
 html[data-theme="dark"] .op[data-state="OFF"],
@@ -581,6 +585,18 @@ html[data-theme="dark"] .op[data-state="CONNECTING"] { --op-bar-bg: #0d0f14; }
 .op-tile[aria-pressed="true"] {
     border-color: var(--op-sel);
     box-shadow: 0 0 0 3px var(--op-sel);
+}
+
+/* Issue #10, while heating: orange = outside the READY band of its SV, green = inside.
+   The inset shadow makes the border 2 px wide without moving the tile's contents. */
+.op-tile.band-out { --op-band: var(--op-band-out); }
+.op-tile.band-in  { --op-band: var(--op-band-in); }
+.op-tile.band-out, .op-tile.band-in {
+    border-color: var(--op-band);
+    box-shadow: inset 0 0 0 1px var(--op-band);
+}
+.op-tile.band-out[aria-pressed="true"], .op-tile.band-in[aria-pressed="true"] {
+    box-shadow: inset 0 0 0 1px var(--op-band), 0 0 0 3px var(--op-sel);
 }
 
 .op-tile.lost {

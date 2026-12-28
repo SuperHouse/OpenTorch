@@ -415,6 +415,10 @@ class Service:
                 # trips_at_next: after a lowered SV, the limit once the PV is down
                 now_, next_ = sup.trip_limit(z.zone)
                 zones[z.name] |= {"trips_at": now_, "trips_at_next": next_}
+                # in_band: within the READY rule's band of the session SV (issue #10)
+                sv = sup.setpoints.get(z.zone)
+                if sv is not None:
+                    zones[z.name]["in_band"] = abs(r.pv - sv) <= sup.limits.ready_band
         sensors = {}
         for s in sup.sensors:
             r = last.get(s.name)

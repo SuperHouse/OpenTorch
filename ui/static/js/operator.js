@@ -276,6 +276,10 @@
             tile.classList.toggle('nodata', !z);
             tile.classList.toggle('lost', lostZone);
             tile.classList.toggle('heating', heating && !!z);
+            // Issue #10: the border shows if the zone is within the READY band of its SV
+            var band = heating && z && typeof z.in_band === 'boolean' ? z.in_band : null;
+            tile.classList.toggle('band-in', band === true);
+            tile.classList.toggle('band-out', band === false);
             tile.querySelector('[data-pv]').textContent = z ? z.pv : '—';
             tile.querySelector('[data-unit]').textContent = z ? '°C' : '';
             tile.querySelector('[data-sv]').textContent = z ? 'SV ' + z.sv : '';
