@@ -1,0 +1,39 @@
+{
+ "format": 1,
+ "uuid": "2c2b4c63-de38-4bfe-a072-f79464401f06",
+ "log": "session-20261228-130227.csv",
+ "profile": {
+  "name": "AIM M8 SAC305: SAC305 (draft)",
+  "belt_hz": 7.5,
+  "source": "draft:1",
+  "version": "3",
+  "draft": true,
+  "paste_id": 1,
+  "setpoints": [
+   150,
+   150,
+   150,
+   150,
+   170,
+   250,
+   250,
+   250,
+   200,
+   250,
+   200,
+   185
+  ]
+ },
+ "user": "jon@superhouse.tv",
+ "from": "KIOSK",
+ "heat_on": "2026-12-28T13:02:36.001+11:00",
+ "heat_on_s": 8.4,
+ "ready_s": null,
+ "heat_off_s": 2959.1,
+ "end_reason": "stopped",
+ "end_text": "stop by jon@superhouse.tv",
+ "misses": 17,
+ "changes": [],
+ "log_closed": true,
+ "simulated": false
+}
