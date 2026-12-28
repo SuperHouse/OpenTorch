@@ -1,6 +1,10 @@
 # OpenTorch Reflow Oven Controller
 
-An Open Source replacement control system for the **Torch R350** reflow oven. According to the [Torch R350 product page](http://www.torchsmt.com/R350-Desk-type-reflow-oven-pd52092.html) it's supposed to be a 12-zone (6-top, 6-bottom) oven, but mine is actually a slightly more complicated setup with 12 zones configured as 5-top, 7-bottom with the final top zone being a convection zone that spans the final 3 bottom zones. I don't know why it's different to their website, but it's how mine was built! Mine is the 3-phase version.
+An Open Source replacement control system for the **Torch R350** reflow oven.
+
+![OpenTorch Touchscreen](media/opentorch-touchscreen.jpg)
+
+According to the [Torch R350 product page](http://www.torchsmt.com/R350-Desk-type-reflow-oven-pd52092.html) it's supposed to be a 12-zone (6-top, 6-bottom) oven, but mine is actually a slightly more complicated setup with 12 zones configured as 5-top, 7-bottom with the final top zone being a convection zone that spans the final 3 bottom zones. I don't know why it's different to their website, but it's how mine was built! Mine is the 3-phase version.
 
 ![R350 heater zones](media/zone-positions.svg)
 
