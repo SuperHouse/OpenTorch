@@ -27,6 +27,15 @@
         });
     }
 
+    // A type="number" field goes blank when a script gives it a half-typed number: "0" and
+    // then "." is "0.", which is not a number yet, so no decimal could be typed (2026-12-30).
+    // Here they are text fields that keep the number pad. The server checks the values.
+    document.querySelectorAll('input[type=number]').forEach(function (el) {
+        if (el.dataset.osk === 'off') return;
+        el.type = 'text';
+        el.inputMode = 'decimal';
+    });
+
     function isNumber(el) {
         return el.type === 'number' || el.inputMode === 'decimal' || el.inputMode === 'numeric';
     }
@@ -51,7 +60,7 @@
         target.dispatchEvent(new Event('input', {bubbles: true}));
     }
 
-    // Email and number fields have no caret position in the DOM: they get text at the end.
+    // Email fields have no caret position in the DOM: they get text at the end.
     function insert(text) {
         if (!target) return;
         try {
@@ -85,6 +94,8 @@
         var next = target.tagName === 'TEXTAREA' ? null : nextField(target);
         if (next) {
             next.focus();
+            // type on at the end of what is there (an email field has no caret position)
+            try { next.setSelectionRange(next.value.length, next.value.length); } catch (e) { /* email */ }
         } else if (target.tagName !== 'TEXTAREA' && target.form) {
             var form = target.form;
             hide();
