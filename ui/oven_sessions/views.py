@@ -7,7 +7,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from core.models import DeviceSettings
+from core.models import DeviceSettings, ElectricityPrice
+from core.power import price_text, session_energy
 from operator_view import supervisor
 from operator_view.layout import ZONE_COLORS
 
@@ -103,6 +104,13 @@ def session_list(request):
         session = selected['session']
         profile = session.profile
         svs = [sv for sv in profile.get('setpoints', []) if sv]
+        energy = session_energy(records.log_dir() / session.log, session.data,
+                                device_settings.zone_watt_map(), device_settings.base_load_w)
+        context['energy'] = energy
+        if energy:
+            prices = list(ElectricityPrice.objects.values_list('from_dt', 'price'))
+            context['energy_cost'], used = energy.cost(prices, session.at)
+            context['prices_used'] = [price_text(p) for p in used]
         context['facts'] = {
             'from': STARTED_FROM.get(session.data.get('from'), session.data.get('from') or ''),
             'ready_after_min': round(session.ready_after_s() / 60) if session.ready_after_s() is not None else None,
@@ -130,6 +138,7 @@ def session_list(request):
                 'colors': {f'Z{n}': ZONE_COLORS[(n - 1) % len(ZONE_COLORS)] for n in range(1, 13)},
                 'markers': markers,
                 'setpoints': profile.get('setpoints', []),
+                'power': {'points': energy.points, 'base_w': energy.base_w} if energy else None,
             }
     return render(request, 'oven_sessions/session_list.html', context)
 

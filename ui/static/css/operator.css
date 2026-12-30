@@ -144,6 +144,13 @@ html[data-theme="dark"] .op[data-state="CONNECTING"] { --op-bar-bg: #0d0f14; }
     white-space: nowrap;
 }
 
+/* A steady width, so that the bar does not move at each poll */
+.op-power span {
+    min-width: 52px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
 .op-user {
     display: flex;
     align-items: center;
@@ -796,7 +803,7 @@ html[data-theme="dark"] .op[data-state="CONNECTING"] { --op-bar-bg: #0d0f14; }
         flex: none;
     }
 
-    .op-meta span, .op-user-name, .op-brand {
+    .op-meta:not(.op-power) span, .op-user-name, .op-brand {
         display: none;
     }
 }

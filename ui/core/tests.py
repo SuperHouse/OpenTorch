@@ -1,3 +1,5 @@
+import tempfile
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from unittest import mock
@@ -5,12 +7,13 @@ from unittest import mock
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles import finders
-from django.test import TestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 
 from register_satellite.client import RegisterAPIError
 
-from .models import DeviceSettings
+from .models import DeviceSettings, ElectricityPrice
+from .power import session_energy
 from .views import masked_api_key
 
 User = get_user_model()
@@ -144,6 +147,9 @@ class DeviceSettingsTest(TestCase):
             'belt_mm_per_min_per_hz': '',
             'timezone': 'Australia/Melbourne',
             'ready_chime': 'on',
+            'base_load_w': '0',
+            'electricity_price': '',
+            **{f'zone_{n}_w': '625' for n in range(1, 13)},
         }
         data.update(changes)
         return self.client.post(reverse('device_settings_edit'), data)
@@ -167,6 +173,77 @@ class DeviceSettingsTest(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Give a speed above 0')
 
+    def test_power_settings(self):
+        """Issue #12."""
+        s = DeviceSettings.get_solo()
+        self.assertEqual((s.zone_watts, s.base_load_w, ElectricityPrice.current()), ([625] * 12, 0, None))
+        self.assertRedirects(self.post(zone_9_w='900', base_load_w='350', electricity_price='0.3245'),
+                             reverse('device_settings_edit'))
+        s = DeviceSettings.get_solo()
+        self.assertEqual(s.zone_watts, [625] * 8 + [900] + [625] * 3)
+        self.assertEqual((s.base_load_w, ElectricityPrice.current()), (350, Decimal('0.3245')))
+        page = self.client.get(reverse('device_settings_edit'))
+        self.assertContains(page, 'Z9 · Conv.')
+        self.assertContains(page, 'value="900"')
+        self.assertEqual(page.context['op_bar_config']['power']['zoneW']['Z9'], 900)
+        self.assertEqual(page.context['op_bar_config']['power']['baseW'], 350)
+        self.assertContains(page, 'id="op-power"')
+
+    def test_a_new_price_starts_now(self):
+        """The first price covers all earlier sessions, the next ones start when they are set."""
+        self.post(electricity_price='0.30')
+        self.post(electricity_price='0.30')         # no change: no row
+        self.assertEqual(list(ElectricityPrice.objects.values_list('from_dt', 'price')), [(None, Decimal('0.30'))])
+        self.post(electricity_price='0.35')
+        self.post(electricity_price='0.36')         # a correction in the same minute (or the next)
+        first, *later = ElectricityPrice.objects.all()
+        self.assertEqual((first.from_dt, first.price), (None, Decimal('0.30')))
+        self.assertLess(datetime.now(timezone.utc) - later[-1].from_dt, timedelta(minutes=2))
+        self.assertEqual(ElectricityPrice.current(), Decimal('0.36'))
+        self.post(electricity_price='')
+        self.assertIsNone(ElectricityPrice.current())
+        self.assertEqual(ElectricityPrice.objects.first().price, Decimal('0.30'))
+
+    def prices(self, *rows, initial=0, **extra):
+        data = {'form-TOTAL_FORMS': len(rows), 'form-INITIAL_FORMS': initial}
+        for n, (pk, from_dt, price) in enumerate(rows):
+            data |= {f'form-{n}-id': pk, f'form-{n}-from_dt': from_dt, f'form-{n}-price': price}
+        return self.client.post(reverse('electricity_prices'), data | extra)
+
+    def test_price_list(self):
+        url = reverse('electricity_prices')
+        old = ElectricityPrice.objects.create(price=Decimal('0.3'))
+        future = datetime.now(timezone.utc) + timedelta(days=9)
+        self.assertRedirects(self.prices((old.pk, '', '0.31'), ('', '2026-07-01T00:00', '0.33'), initial=1), url)
+        rows = list(ElectricityPrice.objects.values_list('from_dt', 'price'))
+        self.assertEqual(rows, [(None, Decimal('0.31')),        # midnight in Melbourne
+                                (datetime(2026, 6, 30, 14, 0, tzinfo=timezone.utc), Decimal('0.33'))])
+        ElectricityPrice.objects.create(from_dt=future, price=1)
+        self.assertEqual(ElectricityPrice.current(), Decimal('0.33'))
+        page = self.client.get(url)
+        self.assertContains(page, 'value="2026-07-01T00:00"')
+        self.assertContains(self.client.get(reverse('device_settings_edit')), 'From 1-Jul-2026 00:00')
+        ids = list(ElectricityPrice.objects.values_list('pk', flat=True))
+        self.prices((ids[0], '', '0.31'), (ids[1], '2026-07-01T00:00', '0.33'), initial=2, **{'form-1-DELETE': 'on'})
+        self.assertEqual(ElectricityPrice.objects.count(), 2)
+
+    def test_price_list_refuses(self):
+        old = ElectricityPrice.objects.create(price=Decimal('0.3'))
+        for new in ([('', '', '0.4')], [('', '2026-07-01T00:00', '-1')], [('', 'x', '0.4')],
+                    [('', '2026-07-01T00:00', '0.4'), ('', '2026-07-01T00:00', '0.5')]):
+            with self.subTest(new):
+                self.assertEqual(self.prices((old.pk, '', '0.3'), *new, initial=1).status_code, 200)
+        self.assertEqual(ElectricityPrice.objects.count(), 1)
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse('electricity_prices')).status_code, 302)
+
+    def test_power_settings_refused(self):
+        for bad in ({'zone_3_w': ''}, {'zone_3_w': '-1'}, {'zone_3_w': '9999'},
+                    {'base_load_w': '-1'}, {'electricity_price': '-0.1'}):
+            with self.subTest(bad):
+                self.assertEqual(self.post(**bad).status_code, 200)
+        self.assertEqual(DeviceSettings.get_solo().zone_watts, [625] * 12)
+
     def test_unknown_time_zone_refused(self):
         response = self.post(timezone='Mars/Olympus_Mons')
         self.assertEqual(response.status_code, 200)
@@ -183,6 +260,95 @@ class DeviceSettingsTest(TestCase):
     def test_register_connection_not_set(self):
         response = self.client.get(reverse('device_settings_edit'))
         self.assertContains(response, 'Not set')
+
+
+class PriceMigrationTest(TransactionTestCase):
+    def test_a_price_from_before_the_list_is_kept(self):
+        from django.db import connection
+        from django.db.migrations.executor import MigrationExecutor
+        latest = MigrationExecutor(connection).loader.graph.leaf_nodes()
+        self.addCleanup(lambda: MigrationExecutor(connection).migrate(latest))
+        executor = MigrationExecutor(connection)
+        executor.migrate([('core', '0003_power_settings')])
+        old = executor.loader.project_state([('core', '0003_power_settings')]).apps
+        old.get_model('core', 'DeviceSettings').objects.create(pk=1, electricity_price='0.32')
+        MigrationExecutor(connection).migrate(latest)
+        self.assertEqual(list(ElectricityPrice.objects.values_list('from_dt', 'price')), [(None, Decimal('0.32'))])
+
+
+class SessionEnergyTest(TestCase):
+    """Issue #12: 1 kW zones, so that 3600 s at 100 % is 1 kWh."""
+
+    def energy(self, rows, heat_off_s=3700, setpoints=(180, 180, 0), base_w=100):
+        with tempfile.NamedTemporaryFile('w', suffix='.csv') as f:
+            f.write('time,elapsed_s,state,device,pv,out,sv,note\n' + '\n'.join(rows) + '\n')
+            f.flush()
+            record = {'heat_on_s': 100, 'heat_off_s': heat_off_s, 'profile': {'setpoints': list(setpoints)}}
+            return session_energy(f.name, record, {'Z1': 1000, 'Z2': 1000, 'Z3': 1000}, base_w)
+
+    ROWS = ['x,50,idle,Z1,20,100,180,',             # before heat-on: not counted
+            'x,100,heating,Z1,20,100,180,',
+            'x,100,heating,Z2,20,50,180,',
+            'x,100,heating,Z3,20,100,180,',         # not in the session: not counted
+            'x,100,heating,T1,20,100,375,',
+            'x,1000,heating,Z1,,,,miss: no reply',  # the last output goes on
+            'x,1900,heating,Z1,180,0,180,',
+            'x,3700,event,,,,,HEAT OFF',
+            'x,3702,cooling,Z1,180,80,180,',        # the PID output after heat-off
+            'x,7300,cooling,Z2,90,100,180,']
+
+    def test_heaters_to_heat_off_and_base_load_to_the_end(self):
+        e = self.energy(self.ROWS)
+        self.assertAlmostEqual(e.heaters_kwh, 0.5 + 0.5)
+        self.assertAlmostEqual(e.base_kwh, 0.2)
+
+    def test_cost_uses_the_price_of_the_time(self):
+        """Z1 0.5 kWh in the first 1800 s after heat-on, Z2 0.5 kWh over 3600 s, base 0.2 kWh
+        over 7200 s."""
+        e = self.energy(self.ROWS)
+        t0 = datetime(2026, 12, 30, 9, 0, tzinfo=timezone.utc)
+        at = lambda s: t0 + timedelta(seconds=s - 100)
+        cost = lambda *prices: e.cost(list(prices), at)
+        half, one = Decimal('0.5'), Decimal('1')
+        before, during, after = at(0), at(1900), at(9000)
+        self.assertEqual(cost(), (None, []))
+        for prices in ([(None, half)], [(before, half)], [(None, half), (after, one)],
+                       [(None, one), (before, half)]):
+            got, used = cost(*prices)
+            self.assertAlmostEqual(got, Decimal('0.6'))
+            self.assertEqual(used, [half])
+        got, used = cost((None, half), (during, one))      # 0.8 kWh, then 0.4 kWh
+        self.assertAlmostEqual(got, Decimal('0.8'))
+        self.assertEqual(used, [half, one])
+        self.assertEqual(cost((None, None)), (None, []))
+        self.assertEqual(cost((None, half), (during, None)), (None, []))    # a part has no price
+        self.assertEqual(cost((during, half)), (None, []))
+        self.assertEqual(cost((after, half)), (None, []))
+
+    def test_running_session_counts_to_the_last_row(self):
+        e = self.energy(self.ROWS[:7], heat_off_s=None)
+        self.assertAlmostEqual(e.heaters_kwh, 0.5 + 0.25)
+        self.assertAlmostEqual(e.base_kwh, 0.05)
+
+    def test_power_points(self):
+        e = self.energy(self.ROWS)
+        at = lambda minute: [w for t, w in e.points if t <= minute][-1]
+        self.assertEqual((e.points[0], at(20), at(45), at(90)), ([0.0, 1600], 1600, 600, 100))
+        self.assertEqual(e.points[-1], [120.0, 100])        # the end of the log
+        self.assertLessEqual(len(e.points), 602)
+        area = sum(w * (b - t) for (t, w), (b, _) in zip(e.points, e.points[1:])) / 60 / 1000
+        self.assertAlmostEqual(area, e.total_kwh, places=2)
+
+    def test_power_points_never_above_the_ratings(self):
+        """Slices of an odd width: a slice must not get the energy of the next one."""
+        rows = [f'x,{100 + 2.6 * k:.1f},heating,Z{z},20,100,180,' for k in range(1400) for z in (1, 2)]
+        for end in (3700, 3733.3, 3741.7):
+            points = self.energy(rows, heat_off_s=end).points
+            self.assertEqual(max(w for _, w in points), 2100)
+            self.assertEqual({w for t, w in points if 1 < t < 59}, {2100})
+
+    def test_no_log(self):
+        self.assertIsNone(session_energy('/nonexistent.csv', {'heat_on_s': 0}, {}, 0))
 
 
 class MaskedApiKeyTest(TestCase):

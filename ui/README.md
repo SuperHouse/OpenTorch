@@ -24,8 +24,8 @@ mode).
   (`static/css/page.css`). The Testomatic sidebar is gone.
 - Login through Register, with the offline fallback, from the shared package
   `register-satellite`.
-- The settings page: profile sync interval, belt speed calibration, time zone and the two
-  chimes. The Register URL and API key are shown read only.
+- The settings page: profile sync interval, belt speed calibration, heater ratings, base load
+  and electricity price (see "Power and cost" below), time zone and the two chimes. The Register URL and API key are shown read only.
 - The Profiles page and the sync from Register (see "Profiles" below).
 - The operator view at `/` (see "Operator view" below).
 - The Session history page and the upload queue (see "Session history" below).
@@ -46,6 +46,8 @@ Changed since then:
   2026-12-28), and the count of open UIs counts each browser login once.
 - Probe passes skip the readings just after the probe is plugged in again, and a pass ends
   when T1 falls below 100 °C after its peak (2026-12-28; see "Probe passes" below).
+- The estimated power is in the top bar, and the energy and cost of each session are on the
+  Logs page (issue #12, 2026-12-30; see "Power and cost" below).
 
 ## Set-up on the Pi
 
@@ -238,6 +240,30 @@ The Tune page (`/tune/<id>/`) is the dashboard with the draft card in place of t
   socket). They are set in the controller, not here. With no service, the card says so.
 - **System:** the serial adapter, the software version, when opentorchd started, the number
   of session logs and the free disk space, and the link to the wall display.
+
+**Power and cost** (issue #12). Settings has a rating in W for each zone's heaters, a base load
+in W for the rest of the oven (blowers, belt drive, electronics), and one electricity price in
+$/kWh. There are no time-of-day tariffs, only a price list with dates (below).
+
+- **The power is an estimate, not a measurement.** The cards report only the heater output in %,
+  so the power of a zone is its output × its rating.
+- **Top bar:** the power now. The zones count only while the oven heats. In IDLE, COOLING and
+  FAULT it is the base load. In OFF and with no service it is "–".
+- **Logs page:** the energy of each session, and its cost when a price is set. The heaters count
+  from heat-on to heat-off, and the base load from heat-on to the end of the log (with the
+  cool-down).
+- **Power chart** on the Logs page, under the temperatures and on the same time axis: the total
+  and the base load. Each point is the mean of at least 5 s, so the area is the energy.
+- **Price list** (`/settings/prices/`, "Edit the price list" in Settings): each price has a time
+  from which it applies. The cost of a session uses the price of its own time, so a new price
+  does not change old sessions, and a session that goes over a price change uses both. A new price in
+  Settings starts at that minute. The first price has no time: it covers every earlier session.
+  To correct a wrong price, change its row in the list. A price can also start in the future.
+- The page calculates the energy, cost and chart from the session log each time. The ratings and
+  the base load have no history: a correction also corrects the old sessions. The figures are not
+  sent to Register.
+- The default of 625 W for each zone is from the markings on the plates (250 + 125 + 250 W). The
+  rating of Z9 is not confirmed. The default base load is 0 W: set it from a measurement.
 
 **Probe passes** (calibration). Nobody records a pass by hand (Jon, 2026-12-18): the UI finds
 each pass in the session log by itself, with the code of `controller/profile_report.py`. A pass

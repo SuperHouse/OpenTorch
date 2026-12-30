@@ -39,6 +39,26 @@
         return max;
     }
 
+    // The estimated power now, in W (issue #12; core/power.py has the same sum for a session), or
+    // null when it is not known. After heat-off the cards still report an output, so the
+    // zones count only while heating, and only those that the session runs.
+    function powerW(state, st) {
+        if (!st || !cfg.power || state === 'OFF' || state === 'LOST') return null;
+        var watts = cfg.power.baseW;
+        if (st.heating && st.profile) {
+            st.profile.setpoints.forEach(function (sv, i) {
+                var name = 'Z' + (i + 1), z = st.zones[name];
+                if (sv && z) watts += Math.max(0, Math.min(100, z.out)) / 100 * (cfg.power.zoneW[name] || 0);
+            });
+        }
+        return watts;
+    }
+
+    function powerText(w) {
+        if (w === null) return '–';
+        return w < 1000 ? Math.round(w) + ' W' : (w / 1000).toFixed(1) + ' kW';
+    }
+
     function message(state, st, chosen) {
         if (state === 'LOST') return 'The OpenTorch service does not answer. Use Stop on the oven if it must stop now.';
         if (!st) return 'Connecting…';
@@ -84,6 +104,7 @@
         $('op-state').textContent = STATE_WORDS[state] || state;
         $('op-msg').textContent = message(state, st, 'chosen' in opts ? opts.chosen : cfg.chosen);
         $('op-uis').textContent = st && !lost ? (st.clients === 1 ? '1 UI' : st.clients + ' UIs') : '–';
+        $('op-power').textContent = powerText(lost ? null : powerW(state, st));
         var heating = !!(st && st.heating && !lost);
         document.querySelectorAll('[data-not-heating]').forEach(function (a) {
             a.classList.toggle('disabled', heating);

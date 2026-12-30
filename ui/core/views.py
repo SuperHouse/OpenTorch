@@ -17,8 +17,8 @@ from profiles.models import SyncState
 
 from . import system
 
-from .forms import DeviceSettingsForm
-from .models import DeviceSettings, UserPreference
+from .forms import DeviceSettingsForm, PriceFormSet
+from .models import DeviceSettings, ElectricityPrice, UserPreference
 
 
 def masked_api_key(key):
@@ -110,6 +110,7 @@ def device_settings_edit(request):
         'register_api_url': settings.REGISTER_API_URL,
         'register_api_key': masked_api_key(settings.REGISTER_API_KEY),
         'heating': heating,
+        'prices': ElectricityPrice.objects.all(),
         'sync_state': SyncState.get_solo(),
         'uploads_waiting': waiting_count(),
         'config': cfg,
@@ -121,3 +122,22 @@ def device_settings_edit(request):
         'tz': device_settings.tzinfo(),
         'service_started': system.started(cfg),
     })
+
+
+@staff_member_required
+def electricity_prices(request):
+    """The dated price list: correct, add or delete a price (issue #12). Not while heating, as
+    the other settings."""
+    device_settings = DeviceSettings.get_solo()
+    heating = supervisor.is_heating()
+    if request.method == 'POST' and heating:
+        messages.error(request, 'Not while heating. The prices were not changed.')
+        return redirect('electricity_prices')
+    with timezone.override(device_settings.tzinfo()):       # the times in the form are the oven's
+        formset = PriceFormSet(request.POST or None, queryset=ElectricityPrice.objects.all())
+        if request.method == 'POST' and formset.is_valid():
+            formset.save()
+            messages.success(request, 'Prices saved.')
+            return redirect('electricity_prices')
+        return render(request, 'core/electricity_prices.html', {
+            'formset': formset, 'heating': heating, 'time_zone': device_settings.timezone})

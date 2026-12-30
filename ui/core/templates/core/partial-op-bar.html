@@ -10,6 +10,10 @@
     <div class="op-brand">OpenTorch</div>
     <span class="op-pill" id="op-state" role="status">…</span>
     <div class="op-msg" id="op-msg"></div>
+    <div class="op-meta op-power" title="Estimated power now: each zone's output and its rating in Settings, plus the base load">
+        <i class="bi bi-lightning-charge" aria-hidden="true"></i>
+        <span id="op-power">–</span>
+    </div>
     <div class="op-meta" title="{% if register_ok %}The last profile sync worked{% else %}{{ register_error }}{% endif %}">
         <i class="bi {% if register_ok %}bi-cloud-check{% else %}bi-cloud-slash{% endif %}" aria-hidden="true"></i>
         <span>{% if register_ok %}Register{% else %}Register offline{% endif %}</span>
@@ -39,7 +43,7 @@
     <a href="{% url 'oven_sessions:list' %}" class="op-menu-item{% if app_name == 'oven_sessions' %} current" aria-current="page{% endif %}"><span>Logs</span></a>
     <a href="{% url 'wall' %}" class="op-menu-item{% if url_name == 'wall' %} current" aria-current="page{% endif %}"><span>Wall display</span><small>View only</small></a>
     {% if user.is_staff %}
-        <a href="{% url 'device_settings_edit' %}" class="op-menu-item{% if url_name == 'device_settings_edit' %} current" aria-current="page{% endif %}" data-not-heating><span>Settings</span><small>Not while heating</small></a>
+        <a href="{% url 'device_settings_edit' %}" class="op-menu-item{% if url_name == 'device_settings_edit' or url_name == 'electricity_prices' %} current" aria-current="page{% endif %}" data-not-heating><span>Settings</span><small>Not while heating</small></a>
     {% endif %}
     {% endwith %}
     {% if user.is_superuser %}

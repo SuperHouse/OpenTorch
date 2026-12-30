@@ -285,6 +285,23 @@ tr.highlight th {
     height: 320px;
 }
 
+.session-chart-power {
+    height: 180px;
+    --power-line: #7c3aed;
+    --power-base: #6b7280;
+}
+
+.key-power { background: #7c3aed; }
+.key-base { background: #6b7280; }
+
+html[data-theme="dark"] .session-chart-power {
+    --power-line: #a78bfa;
+    --power-base: #9ca3af;
+}
+
+html[data-theme="dark"] .key-power { background: #a78bfa; }
+html[data-theme="dark"] .key-base { background: #9ca3af; }
+
 .session-key {
     display: flex;
     flex-wrap: wrap;

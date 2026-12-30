@@ -33,6 +33,35 @@
                     </div>
                 </div>
 
+                <div class="card mb-3" id="power-settings">
+                    <div class="card-header">Power and electricity cost</div>
+                    <div class="card-body">
+                        <p class="form-text mt-0">The rated power of each zone's heaters, in W. The power on the screens is an estimate: each zone's output in % of its rating, plus the base load.</p>
+                        <div class="row g-2 mb-3">
+                            {% for field in form.zone_watt_fields %}
+                                <div class="col-6 col-sm-4 col-xl-3">
+                                    <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}</label>
+                                    {{ field }}
+                                    {% if field.errors %}<div class="text-danger small">{{ field.errors }}</div>{% endif %}
+                                </div>
+                            {% endfor %}
+                        </div>
+                        {% include "core/_settings_field.html" with field=form.base_load_w %}
+                        {% include "core/_settings_field.html" with field=form.electricity_price %}
+                        {% timezone tz %}
+                        {% if prices %}
+                            <dl class="session-facts small mb-2" id="price-list">
+                                {% for p in prices %}
+                                    <dt>{% if p.from_dt %}From {{ p.from_dt|date:"j-M-Y H:i" }}{% else %}From the start{% endif %}</dt>
+                                    <dd>{% if p.price is None %}No price{% else %}${{ p.price_text }}/kWh{% endif %}</dd>
+                                {% endfor %}
+                            </dl>
+                        {% endif %}
+                        {% endtimezone %}
+                        <a href="{% url 'electricity_prices' %}" class="btn btn-outline-primary btn-touch">Edit the price list</a>
+                    </div>
+                </div>
+
                 <div class="card mb-3">
                     <div class="card-header">Time zone</div>
                     <div class="card-body">

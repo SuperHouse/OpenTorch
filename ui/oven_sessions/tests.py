@@ -16,6 +16,7 @@ from django.utils import timezone
 
 from register_satellite.client import RegisterAPIError
 
+from core.models import DeviceSettings, ElectricityPrice
 from profiles.sync import sync_profiles
 from profiles.tests import FakeClient, version
 
@@ -324,6 +325,31 @@ class PageTest(LogDirTestCase):
         self.assertNotContains(response, 'Stopped by op@example.com')
         response = self.client.get(reverse('oven_sessions:list') + '?f=not-uploaded')
         self.assertContains(response, 'Waiting')
+
+    def test_energy_and_cost(self):
+        """Issue #12: Z1 at 625 W for 1198.3 s, and 1 kW of base load for 1493.4 s."""
+        write_session(self.dir)
+        s = DeviceSettings.get_solo()
+        s.base_load_w = 1000
+        s.save()
+        response = self.client.get(reverse('oven_sessions:list'))
+        self.assertContains(response, '0.62 kWh')
+        self.assertContains(response, 'heaters 0.21, base load 0.41')
+        self.assertNotContains(response, 'Energy cost')
+        self.assertContains(response, 'id="power-chart"')
+        self.assertEqual(response.context['chart']['power']['base_w'], 1000)
+        ElectricityPrice.objects.create(price='0.5')
+        response = self.client.get(reverse('oven_sessions:list'))
+        self.assertContains(response, '$0.31')
+        self.assertContains(response, 'At $0.50/kWh')
+        # a price from after the session does not change it
+        ElectricityPrice.objects.create(from_dt=datetime.fromisoformat(HEAT_ON) + timedelta(days=1), price='2')
+        self.assertContains(self.client.get(reverse('oven_sessions:list')), '$0.31')
+        # from heat-on + 1200 s (heat-off): 0.54 kWh at $0.50, then 0.08 kWh at $2
+        ElectricityPrice.objects.create(from_dt=datetime.fromisoformat(HEAT_ON) + timedelta(seconds=1200), price='2')
+        response = self.client.get(reverse('oven_sessions:list'))
+        self.assertContains(response, '$0.43')
+        self.assertContains(response, 'At $0.50, then $2.00/kWh')
 
     def test_upload_now_and_try_again(self):
         write_session(self.dir)

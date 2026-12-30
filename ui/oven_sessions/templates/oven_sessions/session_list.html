@@ -102,6 +102,13 @@
                                     <dt>Belt</dt><dd>{% if facts.belt_hz %}{{ facts.belt_hz|floatformat:2 }} Hz{% else %}Not run{% endif %}</dd>
                                     <dt>Zone SVs</dt><dd>{{ facts.sv_range }}</dd>
                                     {% if facts.changes %}<dt>Changes</dt><dd>{{ facts.changes }}</dd>{% endif %}
+                                    {% if energy %}
+                                        <dt>Energy{% if selected.state == 'RUNNING' %} so far{% endif %}</dt>
+                                        <dd>{{ energy.total_kwh|floatformat:2 }} kWh
+                                            <span class="d-block small fw-normal text-body-secondary">Estimate: heaters {{ energy.heaters_kwh|floatformat:2 }}, base load {{ energy.base_kwh|floatformat:2 }}</span></dd>
+                                        {% if energy_cost is not None %}<dt>Energy cost</dt><dd>${{ energy_cost|floatformat:2 }}
+                                            <span class="d-block small fw-normal text-body-secondary">At {% for p in prices_used %}{% if not forloop.first %}, then {% endif %}${{ p }}{% endfor %}/kWh</span></dd>{% endif %}
+                                    {% endif %}
                                     <dt>Bus misses</dt><dd>{{ s.data.misses|default:0 }}</dd>
                                     <dt>Probe passes</dt><dd><a href="{% url 'oven_sessions:passes' selected.log %}">{% if facts.passes %}{{ facts.passes }}{% if facts.passes_saved %}, {{ facts.passes_saved }} saved{% endif %}{% else %}None found{% endif %}</a></dd>
                                     <dt>Log</dt><dd><a href="{% url 'oven_sessions:log_file' selected.log %}">{{ selected.log }}</a></dd>
@@ -113,13 +120,24 @@
                                         <span><i class="key-line" style="background:#C2410C"></i>Top</span>
                                         <span><i class="key-line" style="background:#D97706"></i>Convection</span>
                                         <span><i class="key-line" style="background:#2563EB"></i>Bottom</span>
-                                        <span><i class="key-line" style="background:#111827"></i>Probe</span>
+                                        <span><i class="key-line" style="background:var(--op-probe)"></i>Probe</span>
                                         <span>Minutes from heat-on</span>
                                     </div>
                                     <div class="session-chart">
                                         <canvas id="session-chart" role="img"
                                                 aria-label="Zone and probe temperatures of the session. The log file has every reading."></canvas>
                                     </div>
+                                    {% if chart.power.points %}
+                                        <div class="session-key small text-body-secondary mt-3 mb-1">
+                                            <span class="fw-semibold">Estimated power</span>
+                                            <span><i class="key-line key-power"></i>Total</span>
+                                            {% if chart.power.base_w %}<span><i class="key-line key-base"></i>Of this, base load</span>{% endif %}
+                                        </div>
+                                        <div class="session-chart session-chart-power">
+                                            <canvas id="power-chart" role="img"
+                                                    aria-label="Estimated power of the oven during the session. The energy is in the list of facts."></canvas>
+                                        </div>
+                                    {% endif %}
                                 {% else %}
                                     <p class="text-body-secondary mb-0"><i>The log cannot be read.</i></p>
                                 {% endif %}

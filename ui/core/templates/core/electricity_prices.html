@@ -1,0 +1,44 @@
+{% extends "core/base-op.html" %}
+
+{% block title %}
+    OpenTorch: Electricity prices
+{% endblock title %}
+
+{% block h1 %}
+    Electricity prices
+{% endblock h1 %}
+
+{% block content %}
+    <div class="mb-3">
+        <a href="{% url 'device_settings_edit' %}" class="btn btn-outline-secondary btn-touch"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Settings</a>
+    </div>
+    <form method="post" class="card price-list">
+        {% csrf_token %}
+        {{ formset.management_form }}
+        <div class="card-body">
+            <p class="form-text mt-0">Each price applies from its time until the next one. A row with no time applies from the start, to every earlier session. A row with no price shows no cost. To correct a mistake, change its row: the costs on the Logs page follow. Times are in {{ time_zone }}.</p>
+            {% if formset.non_form_errors %}<div class="alert alert-danger">{{ formset.non_form_errors }}</div>{% endif %}
+            {% for form in formset %}
+                <div class="row g-2 align-items-end mb-3">
+                    {{ form.id }}
+                    <div class="col-12 col-sm-5">
+                        <label for="{{ form.from_dt.id_for_label }}" class="form-label">{% if form.instance.pk %}From{% else %}Add a price from{% endif %}</label>
+                        {{ form.from_dt }}
+                    </div>
+                    <div class="col-7 col-sm-4">
+                        <label for="{{ form.price.id_for_label }}" class="form-label">$/kWh</label>
+                        {{ form.price }}
+                    </div>
+                    {% if form.instance.pk %}
+                        <div class="col-5 col-sm-3 pb-2">
+                            <div class="form-check">{{ form.DELETE }} <label for="{{ form.DELETE.id_for_label }}" class="form-check-label">Delete</label></div>
+                        </div>
+                    {% endif %}
+                    {% if form.errors %}<div class="col-12 text-danger small">{{ form.non_field_errors }}{{ form.from_dt.errors }}{{ form.price.errors }}</div>{% endif %}
+                </div>
+            {% endfor %}
+            {% if heating %}<div class="alert alert-warning">The oven is heating. Prices can be changed when the session has ended.</div>{% endif %}
+            <button type="submit" class="btn btn-primary btn-touch" {% if heating %}disabled{% endif %}>Save changes</button>
+        </div>
+    </form>
+{% endblock content %}

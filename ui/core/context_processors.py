@@ -34,11 +34,13 @@ def op_bar(request):
     from profiles.models import ChosenProfile, SyncState
     from .models import DeviceSettings
     sync_state = SyncState.get_solo()
+    device_settings = DeviceSettings.get_solo()
     return {
         'register_ok': not sync_state.last_error,
         'register_error': sync_state.last_error,
         'op_bar_config': {
-            'timeZone': DeviceSettings.get_solo().timezone,
+            'timeZone': device_settings.timezone,
+            'power': {'zoneW': device_settings.zone_watt_map(), 'baseW': device_settings.base_load_w},
             'chosen': ChosenProfile.current() is not None,
             'urls': {'status': reverse('oven_status'), 'events': reverse('oven_events')},
         },
