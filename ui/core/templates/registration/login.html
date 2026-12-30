@@ -56,7 +56,7 @@
                 </div>
             {% endif %}
             {% if form.errors %}
-                <div class="op-error" role="alert">The email and password do not match. Try again.</div>
+                <div class="op-error" role="alert">{% if request.register_login_error %}{{ request.register_login_error }}{% else %}The email and password do not match. Try again.{% endif %}</div>
             {% endif %}
 
             <form method="post" action="{% url 'login' %}" id="login-form">

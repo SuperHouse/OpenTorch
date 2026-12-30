@@ -140,11 +140,13 @@ LOGIN_REDIRECT_URL = '/'
 LOGOUT_REDIRECT_URL = '/'
 
 # Operators log in with their Register accounts. RegisterAuthBackend falls back to the cached
-# password hash when Register cannot be reached. ModelBackend keeps local-only accounts (for
-# example a break-glass admin made with createsuperuser) working without Register.
+# password hash when Register cannot be reached or has an error (5xx). LocalAccountBackend keeps
+# local-only accounts (for example a break-glass admin made with createsuperuser) working without
+# Register. Do not use Django's ModelBackend here: it accepts an operator's cached password after
+# Register has rejected the login.
 AUTHENTICATION_BACKENDS = [
     'register_satellite.auth_backends.RegisterAuthBackend',
-    'django.contrib.auth.backends.ModelBackend',
+    'register_satellite.auth_backends.LocalAccountBackend',
 ]
 
 # No automatic logout (decided 2026-12-15): the oven is in a secure production area, so a login

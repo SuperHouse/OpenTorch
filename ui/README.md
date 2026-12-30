@@ -85,8 +85,11 @@ cp .env.template .env          # then set SECRET_KEY, and the Register URL and k
 
 - With `REGISTER_API_URL` and `REGISTER_API_KEY` set, log in with a Register account (staff).
   The key is the oven's API key from its page in Register (Reflow > Ovens).
-- When Register cannot be reached, an operator who logged in once through Register can still
-  log in with the same password.
+- When Register cannot be reached, or has an error (5xx), an operator who logged in once through
+  Register can still log in with the same password. When Register rejects the login, that password
+  does not work (`register-satellite` 0.1.2, 2026-12-30; before, it did).
+- The login page tells when Register refused the oven's API key, had an error, or could not be
+  reached, and not only that the password is wrong.
 - A local account made with `createsuperuser` works without Register. Only a superuser sees
   the Admin link.
 

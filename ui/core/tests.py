@@ -380,6 +380,35 @@ class RegisterLoginTest(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'do not match')
 
+    def login(self, error=None, password='secret'):
+        profile = {'id': 7, 'email': 'ann@example.com', 'full_name': 'Ann Operator', 'avatar_type': 'initials'}
+        with mock.patch('register_satellite.client.RegisterClient.verify_operator',
+                        side_effect=error, return_value=profile):
+            return self.client.post(reverse('login'), {'username': 'ann@example.com', 'password': password})
+
+    def test_cached_password_is_refused_after_register_says_no(self):
+        """Fails with Django's ModelBackend in AUTHENTICATION_BACKENDS (register-satellite 0.1.2)."""
+        self.login()
+        self.client.logout()
+        response = self.login(RegisterAPIError('Invalid credentials', status_code=401))
+        self.assertFalse(response.wsgi_request.user.is_authenticated)
+
+    def test_cached_password_works_when_register_is_unavailable(self):
+        self.login()
+        for error in (RegisterAPIError('Could not reach Register'), RegisterAPIError('Error', status_code=500)):
+            self.client.logout()
+            response = self.login(error)
+            self.assertTrue(response.wsgi_request.user.is_authenticated)
+
+    def test_login_page_tells_why_register_could_not_check(self):
+        for error, text in (
+                (RegisterAPIError('refused', status_code=401, device_key_refused=True), 'API key'),
+                (RegisterAPIError('Error', status_code=500), 'HTTP 500'),
+                (RegisterAPIError('Could not reach Register'), 'could not reach Register')):
+            response = self.login(error)
+            self.assertContains(response, text)
+            self.assertNotContains(response, 'do not match')
+
 
 class RegisterSettingsCheckTest(TestCase):
     def run_check(self):
